@@ -1752,7 +1752,8 @@ class CatalogRepository(
          * made of other decoration (`★★★ UK ★★★`) and rows of decoration alone.
          * 5: channels in a radio category are marked as stations.
          * 6: names in other alphabets have a key of their own, and keep their vowel signs.
+         * 7: a country prefix can end in a drawn bar (`FR┃ TF1`), and `4ᴋ` and `◉ rec` are marks.
          */
-        const val NORMALIZER_VERSION = 6
+        const val NORMALIZER_VERSION = 7
     }
 }

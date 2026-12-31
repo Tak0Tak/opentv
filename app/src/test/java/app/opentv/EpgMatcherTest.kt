@@ -586,4 +586,14 @@ class EpgMatcherTest {
         assertThat(index("as.us" to "Adult Swim").find("XXX Adult Swim")).isNull()
         assertThat(index("as.us" to "Adult Swim").find("Adult Swim XXX")).isNull()
     }
+
+    @Test
+    fun `drawn bars and archive marks do not stand in the way`() {
+        val index = EpgMatcher.buildIndex(listOf("C1" to "TF1", "C2" to "France 2", "C3" to "France 3"))
+
+        assertThat(index.matchName("FR┃ TF1 UHD")).isEqualTo("C1")
+        assertThat(index.matchName("FR┃ TF1 HD 4ᴋ ◉ rec")).isEqualTo("C1")
+        assertThat(index.matchName("FR┃ FRANCE 2 SD")).isEqualTo("C2")
+        assertThat(index.matchName("FR┃ FRANCE 3 HD 4ᴋ ◉ rec")).isEqualTo("C3")
+    }
 }

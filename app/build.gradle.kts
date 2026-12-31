@@ -15,7 +15,7 @@ android {
         minSdk = 23
         targetSdk = 36
         versionCode = 58
-        versionName = "0.19.2"
+        versionName = "0.19.2.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // What this app is known by at Trakt and at OpenSubtitles: -PTRAKT_CLIENT_ID=… or an
@@ -93,6 +93,12 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             isMinifyEnabled = false
+        }
+        // The release build under an id of its own, so that it can be installed beside the official app.
+        create("perso") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".perso"
+            matchingFallbacks += "release"
         }
     }
 

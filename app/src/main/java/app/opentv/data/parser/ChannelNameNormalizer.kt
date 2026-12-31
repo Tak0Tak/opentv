@@ -96,6 +96,15 @@ object ChannelNameNormalizer {
         }
     }
 
+    /** What providers draw a `|` with to make it stand out: `FR┃ TF1`, `FR▎ TF1`, `FR❙ TF1`, `FR｜TF1`. */
+    private const val BARS = """\u00A6\u01C0\u2016\u23D0\u2502\u2503\u2551\u2588-\u2590\u2758-\u275A\uFF5C"""
+
+    /** `4ᴋ`: the K is a small capital, or a Cyrillic or Greek letter that looks like one. */
+    private val ODD_K = ReusedRegex("""(?<![\p{L}\p{Nd}])([48])[ᴋкКκΚ](?![\p{L}\p{Nd}])""")
+
+    /** `◉ rec`, a mark for channels with an archive. Only with its dot: `REC` alone can be a name. */
+    private val ARCHIVE_MARK = ReusedRegex("""[◉●⏺]\uFE0F?\s*rec(?![\p{L}\p{Nd}])""", RegexOption.IGNORE_CASE)
+
     /**
      * Leading country tag: `UK|`, `UK -`, `UK:`, `[UK]`, `(US)`, `USA |` and so on.
      * Two or three capitals only — long enough for ISO codes and `USA`, short enough that
@@ -106,7 +115,7 @@ object ChannelNameNormalizer {
      * lose its BBC.
      */
     private val COUNTRY_PREFIX = ReusedRegex(
-        """^\s*(?:[\[(]((?!XXX\b)[A-Z]{2,3})[\])]\s*[|:\-–—]?|((?!XXX\b)[A-Z]{2,3})\s*[|:\-–—])\s*"""
+        """^\s*(?:[\[(]((?!XXX\b)[A-Z]{2,3})[\])]\s*[|$BARS:\-–—]?|((?!XXX\b)[A-Z]{2,3})\s*[|$BARS:\-–—])\s*"""
     )
 
     /**
@@ -215,6 +224,8 @@ object ChannelNameNormalizer {
             working = working.removeRange(match.range)
         }
 
+        working = ODD_K.replace(working, "$1K")
+        working = ARCHIVE_MARK.replace(working, " ")
         working = DECORATION.replace(working, " ")
 
         // Tokenise and pull out quality/extra markers wherever they appear.

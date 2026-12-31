@@ -114,7 +114,7 @@ object XmltvParser {
                     depth++
                     if (parser.name == "display-name" || parser.name == "lcn") {
                         val isName = parser.name == "display-name"
-                        val text = WHITESPACE.replace(parser.nextText().trim(), " ")
+                        val text = WHITESPACE.replace(readText(parser).trim(), " ")
                         depth--
                         if (isName && text.isNotEmpty()) names += text
                         if (CHANNEL_NUMBER.matches(text)) numbers = numbers + text
@@ -151,13 +151,13 @@ object XmltvParser {
                     depth++
                     when (parser.name) {
                         "title" -> {
-                            if (title == null) { title = parser.nextText().trim(); depth-- }
+                            if (title == null) { title = readText(parser).trim(); depth-- }
                         }
                         "desc" -> {
-                            if (description == null) { description = parser.nextText().trim(); depth-- }
+                            if (description == null) { description = readText(parser).trim(); depth-- }
                         }
                         "category" -> {
-                            val category = parser.nextText().trim()
+                            val category = readText(parser).trim()
                             depth--
                             if (category.isNotEmpty()) categories = categories + category
                         }
@@ -166,7 +166,7 @@ object XmltvParser {
                         }
                         "episode-num" -> {
                             val system = parser.getAttributeValue(null, "system")
-                            val value = parser.nextText().trim()
+                            val value = readText(parser).trim()
                             depth--
                             if (system == "xmltv_ns") {
                                 val parts = value.split('.')
@@ -201,6 +201,44 @@ object XmltvParser {
             episode = episode,
             iconUrl = iconUrl?.takeIf { it.isNotEmpty() },
         )
+    }
+
+    /**
+     * The text of the element [parser] is at, up to its end, as `nextText` gives it. That one fails on
+     * an element inside the text, and the whole guide with it. Cloudflare puts one in place of every
+     * mail address on the sites behind it, guides included:
+     * `<a href="/cdn-cgi/l/email-protection" data-cfemail="d6b8…">[email&#160;protected]</a>`.
+     */
+    private fun readText(parser: XmlPullParser): String {
+        var text = ""
+        var depth = 1
+        // How deep the element is whose own text only says that there was an address. 0 if in none.
+        var hidden = 0
+        while (true) {
+            when (parser.next()) {
+                XmlPullParser.TEXT -> if (hidden == 0) text += parser.text.orEmpty()
+                XmlPullParser.START_TAG -> {
+                    depth++
+                    val address = parser.getAttributeValue(null, "data-cfemail")
+                    if (address != null && hidden == 0) {
+                        hidden = depth
+                        text += decodeAddress(address)
+                    }
+                }
+                XmlPullParser.END_TAG -> {
+                    if (depth == hidden) hidden = 0
+                    if (--depth == 0) return text
+                }
+                XmlPullParser.END_DOCUMENT -> return text
+            }
+        }
+    }
+
+    /** Cloudflare's hiding of a mail address: hex, where the first byte is XORed with each of the others. */
+    internal fun decodeAddress(hex: String): String {
+        val bytes = hex.chunked(2).map { it.toIntOrNull(16) ?: return "" }
+        if (bytes.size < 2) return ""
+        return String(ByteArray(bytes.size - 1) { (bytes[it + 1] xor bytes[0]).toByte() }, Charsets.UTF_8)
     }
 
     /**

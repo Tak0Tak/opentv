@@ -177,4 +177,34 @@ class XmltvChannelParseTest {
             "d" to "24 Horas", "e" to "4 Music", "f" to "Quay News", "g" to (1..8).joinToString { "Name $it" },
         ).inOrder()
     }
+
+    @Test
+    fun `a mail address that Cloudflare hid does not cost the whole guide`() = runBlocking<Unit> {
+        val hidden = """<a href='/cdn-cgi/l/email-protection' class='__cf_email__' """ +
+            """data-cfemail='422b2c242d02273a232f322e276c2d3025'>[email&#160;protected]</a>"""
+        val parsed = parse(
+            """
+            <tv>
+              <channel id="a"><display-name>A $hidden</display-name></channel>
+              <channel id="b"><display-name>B</display-name></channel>
+              <programme channel="a" start="20260727180000 +0000" stop="20260727190000 +0000">
+                <title>News</title><desc>Write to $hidden now.</desc><category>News</category>
+              </programme>
+              <programme channel="b" start="20260727180000 +0000" stop="20260727190000 +0000"><title>Film</title></programme>
+            </tv>
+            """.trimIndent(),
+        )
+
+        assertThat(parsed.aliases).containsExactly("a" to "A info@example.org", "b" to "B")
+        assertThat(parsed.programmes.map { it.title }).containsExactly("News", "Film").inOrder()
+        assertThat(parsed.programmes.first().description).isEqualTo("Write to info@example.org now.")
+        assertThat(parsed.programmes.first().category).isEqualTo("News")
+    }
+
+    @Test
+    fun `an address that can't be read is left out`() {
+        assertThat(XmltvParser.decodeAddress("42zz")).isEmpty()
+        assertThat(XmltvParser.decodeAddress("42")).isEmpty()
+        assertThat(XmltvParser.decodeAddress("")).isEmpty()
+    }
 }

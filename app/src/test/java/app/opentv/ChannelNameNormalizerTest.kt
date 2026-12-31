@@ -253,4 +253,25 @@ class ChannelNameNormalizerTest {
 
         assertThat(keys.distinct()).hasSize(1)
     }
+
+    @Test
+    fun `a country prefix can end in a drawn bar`() {
+        for (bar in "│┃║█▌▍▎▏▐❘❙❚｜¦") {
+            val n = ChannelNameNormalizer.normalize("FR$bar TF1 UHD")
+            assertWithMessage("$bar").that(n.baseName).isEqualTo("TF1")
+            assertWithMessage("$bar").that(n.region).isEqualTo("FR")
+        }
+        assertThat(ChannelNameNormalizer.normalize("XXX┃ Disney").region).isNull()
+    }
+
+    @Test
+    fun `an odd K and the archive mark are not part of the name`() {
+        for (k in "ᴋкκK") {
+            val n = ChannelNameNormalizer.normalize("FR┃ FRANCE 2 HD 4$k ◉ rec")
+            assertWithMessage("$k").that(n.baseName).isEqualTo("FRANCE 2")
+            assertWithMessage("$k").that(n.groupKey).isEqualTo("france2")
+            assertWithMessage("$k").that(n.qualityRank).isEqualTo(400)
+        }
+        assertThat(ChannelNameNormalizer.normalize("REC TV").baseName).isEqualTo("REC TV")
+    }
 }
