@@ -13,6 +13,7 @@ import java.io.InputStream
 import java.util.Calendar
 import java.util.TimeZone
 import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserException
 
 /**
  * Streaming XMLTV guide parser.
@@ -229,7 +230,8 @@ object XmltvParser {
                     if (depth == hidden) hidden = 0
                     if (--depth == 0) return text
                 }
-                XmlPullParser.END_DOCUMENT -> return text
+                // The download broke off. As a success this would take the place of the old guide.
+                XmlPullParser.END_DOCUMENT -> throw XmlPullParserException("The guide ends inside a text")
             }
         }
     }

@@ -55,7 +55,7 @@ class CrashReportTest {
     """.trimMargin()
 
     private fun boxes(link: String): Map<String, String> {
-        assertThat(link).startsWith("https://github.com/opentvproject/opentv/issues/new?")
+        assertThat(link).startsWith("${app.opentv.core.ProjectInfo.ISSUES_URL}/new?")
         return URI(link).rawQuery.split('&').associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
     }
 

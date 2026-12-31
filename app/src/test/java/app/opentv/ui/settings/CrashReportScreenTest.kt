@@ -69,7 +69,7 @@ class CrashReportScreenTest {
         screen.press(word(R.string.crash_report_github))
         started().run {
             assertThat(action).isEqualTo(Intent.ACTION_VIEW)
-            assertThat(dataString).startsWith("https://github.com/opentvproject/opentv/issues/new?template=bug_report.yml&title=Crash%3A+IllegalStateException")
+            assertThat(dataString).startsWith("${app.opentv.core.ProjectInfo.ISSUES_URL}/new?template=bug_report.yml&title=Crash%3A+IllegalStateException")
             assertThat(dataString).doesNotContain("adalove")
         }
         screen.press(word(R.string.backup_share))
