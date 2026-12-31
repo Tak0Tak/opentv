@@ -4,6 +4,6 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <application
-        android:label="OpenTV perso"
+        android:label="OpenTV-Gri"
         tools:replace="android:label" />
 </manifest>

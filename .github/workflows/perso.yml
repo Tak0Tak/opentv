@@ -1,4 +1,4 @@
-name: APK perso
+name: APK OpenTV-Gri
 
 # Builds this fork's own APK and, once the signing key is in the secrets, publishes it as a release.
 on:
@@ -62,15 +62,15 @@ jobs:
           KEY_ALIAS: perso
           KEY_PASSWORD: opentv-perso
         run: |
-          ./gradlew assembleGithubPerso --stacktrace
+          ./gradlew assembleGithubGri --stacktrace
           mkdir out
-          cp app/build/outputs/apk/github/perso/*.apk out/OpenTV-perso.apk
+          cp app/build/outputs/apk/github/gri/*.apk out/OpenTV-Gri.apk
           echo "version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: OpenTV-perso
-          path: out/OpenTV-perso.apk
+          name: OpenTV-Gri
+          path: out/OpenTV-Gri.apk
           if-no-files-found: error
 
   publish:
@@ -87,12 +87,12 @@ jobs:
       TAG: v${{ needs.apk.outputs.version }}
     steps:
       - name: Fetch the APK
-        run: gh run download "$GITHUB_RUN_ID" -n OpenTV-perso
+        run: gh run download "$GITHUB_RUN_ID" -n OpenTV-Gri
       - name: Release
         run: |
           if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" OpenTV-perso.apk --clobber
+            gh release upload "$TAG" OpenTV-Gri.apk --clobber
           else
-            gh release create "$TAG" OpenTV-perso.apk --target "$GITHUB_SHA" --latest --title "OpenTV perso ${TAG#v}" \
+            gh release create "$TAG" OpenTV-Gri.apk --target "$GITHUB_SHA" --latest --title "OpenTV-Gri ${TAG#v}" \
               --notes "Version personnelle, non officielle, basée sur OpenTV. Noms de chaînes FR┃ et BE┃ reconnus, guides avec une adresse masquée par Cloudflare lus en entier."
           fi

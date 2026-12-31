@@ -95,9 +95,9 @@ android {
             isMinifyEnabled = false
         }
         // The release build under an id of its own, so that it can be installed beside the official app.
-        create("perso") {
+        create("gri") {
             initWith(getByName("release"))
-            applicationIdSuffix = ".perso"
+            applicationIdSuffix = ".gri"
             matchingFallbacks += "release"
         }
     }
