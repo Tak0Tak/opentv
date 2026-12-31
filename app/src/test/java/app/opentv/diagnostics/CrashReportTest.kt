@@ -6,6 +6,7 @@
 package app.opentv.diagnostics
 
 import android.app.Application
+import app.opentv.core.ProjectInfo
 import com.google.common.truth.Truth.assertThat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.RGBLuminanceSource
@@ -55,7 +56,7 @@ class CrashReportTest {
     """.trimMargin()
 
     private fun boxes(link: String): Map<String, String> {
-        assertThat(link).startsWith("${app.opentv.core.ProjectInfo.ISSUES_URL}/new?")
+        assertThat(link).startsWith("${ProjectInfo.ISSUES_URL}/new?")
         return URI(link).rawQuery.split('&').associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
     }
 

@@ -11,6 +11,7 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import app.opentv.R
 import app.opentv.core.AppSettings.AppMode
+import app.opentv.core.ProjectInfo
 import app.opentv.core.ServiceLocator
 import app.opentv.data.model.Source
 import app.opentv.data.model.SourceKind
@@ -69,7 +70,7 @@ class CrashReportScreenTest {
         screen.press(word(R.string.crash_report_github))
         started().run {
             assertThat(action).isEqualTo(Intent.ACTION_VIEW)
-            assertThat(dataString).startsWith("${app.opentv.core.ProjectInfo.ISSUES_URL}/new?template=bug_report.yml&title=Crash%3A+IllegalStateException")
+            assertThat(dataString).startsWith("${ProjectInfo.ISSUES_URL}/new?template=bug_report.yml&title=Crash%3A+IllegalStateException")
             assertThat(dataString).doesNotContain("adalove")
         }
         screen.press(word(R.string.backup_share))
