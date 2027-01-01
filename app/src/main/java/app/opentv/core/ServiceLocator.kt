@@ -14,6 +14,7 @@ import app.opentv.R
 import app.opentv.backup.BackupCodec
 import app.opentv.backup.BackupManager
 import app.opentv.backup.Restores
+import app.opentv.data.db.ImportProgrammeDao
 import app.opentv.data.db.OpenTvDatabase
 import app.opentv.data.model.SourceKind
 import app.opentv.data.parser.GuideAddresses
@@ -30,6 +31,7 @@ import app.opentv.data.remote.server.SignedInServers
 import app.opentv.data.repo.CatalogRepository
 import app.opentv.data.repo.DownloadRepository
 import app.opentv.data.repo.EpgRepository
+import app.opentv.data.repo.PlaylistFiles
 import app.opentv.data.repo.GuideUpdates
 import app.opentv.data.repo.RecordingRepository
 import app.opentv.data.repo.ReminderRepository
@@ -283,6 +285,7 @@ object ServiceLocator {
                         if (it == SourceKind.M3U) R.string.onboarding_default_playlist_name else R.string.onboarding_default_provider_name,
                     )
                 },
+                openChosen = PlaylistFiles(appContext)::open,
             )
         }
 
@@ -323,12 +326,13 @@ object ServiceLocator {
                 onLiveResynced = { epgRepository.runMatcher() },
                 onSourceDeleted = { sourceId -> guideUpdates.removeForProvider(sourceId) },
                 onEpisodesStored = { sourceId, seriesId -> trakt?.episodesStored(sourceId, seriesId) },
+                openChosen = PlaylistFiles(appContext)::open,
             )
         }
 
         val epgRepository: EpgRepository by lazy {
             EpgRepository(
-                programmeDao = database.programmes(),
+                programmeDao = ImportProgrammeDao(database),
                 feedDao = database.epgFeeds(),
                 aliasDao = database.epgAliases(),
                 channelDao = database.channels(),

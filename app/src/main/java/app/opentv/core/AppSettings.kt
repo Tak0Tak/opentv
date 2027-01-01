@@ -10,6 +10,7 @@ import android.content.SharedPreferences
 import app.opentv.data.model.Channel
 import app.opentv.data.model.StreamKind
 import app.opentv.data.model.StremioAddon
+import app.opentv.data.parser.LanguageDetector
 import app.opentv.recording.NfsConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -498,6 +499,46 @@ class AppSettings private constructor(context: Context) {
         if (next == _offCategories.value) return
         prefs.edit().putStringSet(KEY_OFF_CATS, next).apply()
         _offCategories.value = next
+    }
+
+    // ---- Hidden languages -------------------------------------------------------------------
+
+    /**
+     * Languages the user does not want to see: ISO 639-1 codes (`fr`) or script groups (`und-Cyrl`), as
+     * produced by `LanguageDetector`. A standing rule applied when channels, movies and shows are read, so
+     * it covers content synced later too. Nothing is stored on the items themselves.
+     */
+    private val _hiddenLanguages =
+        MutableStateFlow(prefs.getStringSet(KEY_HIDDEN_LANGS, emptySet())!!.toSet())
+    val hiddenLanguages: StateFlow<Set<String>> = _hiddenLanguages.asStateFlow()
+
+    @Synchronized
+    fun setLanguageHidden(language: String, hidden: Boolean) {
+        val next = LanguageDetector.switched(_hiddenLanguages.value, language, hidden)
+        if (next == _hiddenLanguages.value) return
+        prefs.edit().putStringSet(KEY_HIDDEN_LANGS, next).apply()
+        _hiddenLanguages.value = next
+    }
+
+    /** To be called whenever some of the [kind] were stored: what is there already can have another name since. */
+    internal fun namesStored(kind: StreamKind) = synchronized(guideCache) {
+        guideCache.edit().putLong("names_${kind.name}", namesVersion(kind) + 1).apply()
+    }
+
+    internal fun namesVersion(kind: StreamKind): Long = guideCache.getLong("names_${kind.name}", 0L)
+
+    /**
+     * The categories with nothing left in them while these languages are [hidden], as found the last time, if they were.
+     * With [names], only if they were found among the very same ones.
+     */
+    internal fun emptiedCategories(kind: StreamKind, hidden: Set<String>, names: String? = null): Set<String>? =
+        guideCache.getStringSet("emptied_${kind.name}", null)
+            ?.takeIf { guideCache.getStringSet("emptied_${kind.name}_by", null) == hidden }
+            ?.takeIf { names == null || guideCache.getString("emptied_${kind.name}_among", null) == names }?.toSet()
+
+    internal fun setEmptiedCategories(kind: StreamKind, hidden: Set<String>, keys: Set<String>, names: String) {
+        guideCache.edit().putStringSet("emptied_${kind.name}", keys).putStringSet("emptied_${kind.name}_by", hidden)
+            .putString("emptied_${kind.name}_among", names).apply()
     }
 
     // ---- User category visibility and ordering (TV channels, shows, VOD) ---------------------
@@ -1579,6 +1620,7 @@ class AppSettings private constructor(context: Context) {
 
         /** The [lockedChannels] key for one channel copy. */
         fun channelLockKey(sourceId: Long, streamId: String): String = "$sourceId|$streamId"
+        private const val KEY_HIDDEN_LANGS = "hidden_languages"
 
         /** The [offCategories] key for one provider category. */
         fun categoryKey(sourceId: Long, categoryId: String?): String = "$sourceId|$categoryId"

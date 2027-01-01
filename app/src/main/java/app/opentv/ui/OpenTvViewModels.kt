@@ -35,6 +35,7 @@ import app.opentv.data.model.SourceKind
 import app.opentv.data.model.StremioStream
 import app.opentv.data.model.StreamKind
 import app.opentv.data.model.catchupCovers
+import app.opentv.data.parser.LanguageDetector
 import app.opentv.data.parser.displayTitle
 import app.opentv.data.repo.Addons
 import app.opentv.data.repo.CatalogRepository
@@ -760,10 +761,14 @@ class ChannelsViewModel(app: Application) : AndroidViewModel(app) {
     @OptIn(ExperimentalCoroutinesApi::class)
     internal fun withGuide(bare: List<Row>): Flow<List<Row>> {
         if (bare.isEmpty()) return flowOf(bare)
-        val load = combine(guideViewport, guidePinnedKey) { (first, last), pinnedKey ->
-            val pinned = if (pinnedKey == null) -1 else bare.indexOfFirst { it.key == pinnedKey }
-            GuideLoadWindow.load(first, last, bare.size, pinned)
-        }.distinctUntilChanged()
+        val load = if (bare.size <= GuideLoadWindow.FULL_LOAD_ROWS) {
+            // For a fully loaded category neither scrolling nor focus can change the query.
+            flowOf(GuideLoadWindow.load(0, 0, bare.size))
+        } else {
+            combine(guideViewport, guidePinnedKey) { (first, last), pinnedKey ->
+                GuideLoadWindow.loadForKey(first, last, bare.size, pinnedKey) { bare[it].key }
+            }.distinctUntilChanged()
+        }
         // Not combined with the minute tick: "now" is captured per build, and the guide's live
         // progress bars advance off the screen's own clock. The window only moves on the half-hour,
         // which re-reads these rows' programmes.
@@ -1471,10 +1476,16 @@ class VodViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { graph.addons.look() }
     }
 
+    /** The provider's categories, without those that have nothing left in them once the hidden languages are out. */
+    private fun categoriesOf(kind: StreamKind): Flow<List<Category>> =
+        combine(graph.catalogRepository.observeCategories(kind), graph.catalogRepository.observeEmptiedCategories(kind)) { all, emptied ->
+            if (emptied.isEmpty()) all else all.filterNot { AppSettings.categoryKey(it.sourceId, it.id) in emptied }
+        }
+
     // Category chips scoped to the chosen provider and filtered/ordered by user settings.
     val movieCategories: StateFlow<List<Category>> =
         combine(
-            graph.catalogRepository.observeCategories(StreamKind.MOVIE),
+            categoriesOf(StreamKind.MOVIE),
             movieChoices,
             settings.userHiddenMovieCategories,
             settings.movieCategoryOrder,
@@ -1488,7 +1499,7 @@ class VodViewModel(app: Application) : AndroidViewModel(app) {
 
     val seriesCategories: StateFlow<List<Category>> =
         combine(
-            graph.catalogRepository.observeCategories(StreamKind.SERIES),
+            categoriesOf(StreamKind.SERIES),
             seriesChoices,
             settings.userHiddenSeriesCategories,
             settings.seriesCategoryOrder,
@@ -1606,6 +1617,7 @@ class VodViewModel(app: Application) : AndroidViewModel(app) {
         val movieCount: Int,
         val seriesCount: Int,
         val closed: List<String>,
+        val hiddenLanguages: Set<String>,
     )
 
     /** The categories of films and those of shows that are hidden. */
@@ -1642,6 +1654,9 @@ class VodViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             closedTitles.distinctUntilChanged().drop(1).collect { loadHomeFeeds() }
         }
+        viewModelScope.launch {
+            settings.hiddenLanguages.drop(1).collect { loadHomeFeeds() }
+        }
         // A filter on a provider that has been removed since would leave both pages empty.
         viewModelScope.launch {
             graph.sourceRepository.observeAll().collect { all ->
@@ -1666,8 +1681,8 @@ class VodViewModel(app: Application) : AndroidViewModel(app) {
 
                 // Already built for this profile and this exact catalogue? Then a tab re-open or a
                 // recomposition must not trigger another full-library scan. Only a change of profile
-                // or provider, other hidden categories, or a catalogue whose size moved gets past here.
-                val wanted = HomeFeedsKey(profileId, sourceId, movieCount, seriesCount, closedTitles.first())
+                // or provider, other hidden categories or languages, or a catalogue whose size moved gets past here.
+                val wanted = HomeFeedsKey(profileId, sourceId, movieCount, seriesCount, closedTitles.first(), settings.hiddenLanguages.value)
                 if (loadedHomeFeeds != wanted) {
                     loadMovieHomeFeeds(profileId, sourceId, round)
                     loadSeriesHomeFeeds(sourceId, round)
@@ -1830,6 +1845,28 @@ class VodViewModel(app: Application) : AndroidViewModel(app) {
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** The languages of the films and shows that were found, by id. One that can't be told isn't in here. */
+    class ResultLanguages(val ofMovies: Map<Long, String> = emptyMap(), val ofShows: Map<Long, String> = emptyMap()) {
+        /** Those there are, the one with the most titles first. */
+        val all: List<String> = (ofMovies.values + ofShows.values).groupingBy { it }.eachCount().entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key }
+    }
+
+    val resultLanguages: StateFlow<ResultLanguages> =
+        combine(
+            movieResults,
+            seriesResults,
+            graph.catalogRepository.observeCategoryLanguages(StreamKind.MOVIE),
+            graph.catalogRepository.observeCategoryLanguages(StreamKind.SERIES),
+        ) { movies, shows, ofFilms, ofShows ->
+            fun of(name: String, sourceId: Long, categoryId: String?, languages: Map<String, String>) =
+                LanguageDetector.detect(name, languages[AppSettings.categoryKey(sourceId, categoryId)])
+            ResultLanguages(
+                buildMap { for (m in movies) of(m.name, m.sourceId, m.categoryId, ofFilms)?.let { put(m.id, it) } },
+                buildMap { for (s in shows) of(s.name, s.sourceId, s.categoryId, ofShows)?.let { put(s.id, it) } },
+            )
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ResultLanguages())
+
     fun toggleMovieFavourite(movie: Movie) {
         viewModelScope.launch {
             graph.catalogRepository.setMovieFavourite(movie.id, !movie.favourite)
@@ -1915,7 +1952,7 @@ class VodViewModel(app: Application) : AndroidViewModel(app) {
 
         val fragment = app.opentv.data.work.DownloadSizes.nameFragment(movie.name) ?: return@flow
         val siblings = runCatching {
-            withContext(Dispatchers.IO) { graph.database.movies().search(fragment, 400).first() }
+            withContext(Dispatchers.IO) { graph.catalogRepository.copiesFor(movie, graph.database.movies().search(fragment, 400).first()) }
         }.getOrDefault(emptyList())
         val variants = graph.catalogRepository.collapseVariants(siblings)
             .firstOrNull { group -> group.variants.any { it.movie.id == movie.id } }

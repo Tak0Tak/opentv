@@ -91,6 +91,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withStarted
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.opentv.R
 import app.opentv.core.AppSettings
@@ -128,7 +130,10 @@ enum class Tab(val labelRes: Int, val icon: ImageVector) {
 
 /** What the screen beside the side rail has to say about it. */
 @Stable
-internal class NavRailNeighbour {
+internal class NavRailNeighbour(
+    /** Target for leaving a tab at its start edge, absent in layouts without a side rail. */
+    val currentTab: FocusRequester? = null,
+) {
     /** Whether the remote is in the rail. */
     var hasFocus by mutableStateOf(false)
 
@@ -393,7 +398,7 @@ fun MainScreen(
     // Phones in landscape and tablets draw edge to edge: keep clear of the navigation bar and any
     // camera cutout at the sides and bottom here, and of the status bar above the content below.
     // A TV reports no insets, so nothing moves there.
-    val navRailNeighbour = remember { NavRailNeighbour() }
+    val navRailNeighbour = remember { NavRailNeighbour(currentTab) }
     CompositionLocalProvider(LocalNavRailNeighbour provides navRailNeighbour) {
     Column(Modifier.fillMaxSize().then(searchKeys).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
       Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -401,6 +406,7 @@ fun MainScreen(
             tabs = visibleTabs,
             current = tab,
             onSelect = { tab = it },
+            isTelevision = isTelevision,
             onOpenSearch = onOpenSearch,
             onOpenSettings = onOpenSettings,
             onOpenProfiles = onOpenProfiles,
@@ -563,6 +569,7 @@ private fun CompactTabBar(tabs: List<Tab>, current: Tab, onSelect: (Tab) -> Unit
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NavRail(
+    isTelevision: Boolean,
     tabs: List<Tab>,
     current: Tab,
     onSelect: (Tab) -> Unit,
@@ -577,6 +584,19 @@ private fun NavRail(
 ) {
     // Expand whenever focus is anywhere inside the rail; collapse back to icons when it leaves.
     val neighbour = LocalNavRailNeighbour.current
+    // Only a search opened from this button should take focus back to the side menu.
+    // Signal the guide before its first list arrives, so it won't reclaim the highlight.
+    val searchEntry = remember { FocusRequester() }
+    val page = LocalLifecycleOwner.current.lifecycle
+    var fromRailSearch by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (fromRailSearch && isTelevision) {
+            fromRailSearch = false
+            neighbour.leadsAway = true
+            withFrameNanos { }
+            page.withStarted { runCatching { searchEntry.requestFocus() } }
+        }
+    }
     val expanded = neighbour.hasFocus
     val width by animateDpAsState(
         targetValue = when {
@@ -675,7 +695,14 @@ private fun NavRail(
         // vertical scroll, and it was the mechanism that let Settings overflow off-screen.
         Spacer(Modifier.height(if (short) 4.dp else 24.dp))
 
-        RailItem(Icons.Filled.Search, stringResource(R.string.nav_search), expanded, false, itemPadding, onClick = onOpenSearch)
+        RailItem(
+            Icons.Filled.Search, stringResource(R.string.nav_search), expanded, false, itemPadding,
+            onClick = {
+                fromRailSearch = isTelevision
+                onOpenSearch()
+            },
+            modifier = Modifier.focusRequester(searchEntry),
+        )
         RailItem(Icons.Filled.Person, activeProfileName, expanded, false, itemPadding, onClick = onOpenProfiles)
         RailItem(
             Icons.Filled.Settings, stringResource(R.string.nav_settings), expanded, false, itemPadding,

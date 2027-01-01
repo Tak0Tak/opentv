@@ -9,6 +9,7 @@ import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.opentv.core.AppSettings
+import app.opentv.data.db.ImportProgrammeDao
 import app.opentv.data.db.OpenTvDatabase
 import app.opentv.data.db.ProgrammeDao
 import app.opentv.data.model.Channel
@@ -122,6 +123,29 @@ class LargeGuideImportTest {
     }
 
     @Test
+    fun `successive timestamps keep their own precision and offset`() = runBlocking<Unit> {
+        val guide = """
+            <tv>
+              <programme channel="one" start="20260101235742 -0530" stop="20260102083000 +0200"/>
+              <programme channel="one" start="bad" stop="20260217141259"/>
+              <programme channel="two" start="20260218" stop="2026021801"/>
+              <programme channel="two" start="202602180115 +0000"/>
+            </tv>
+        """.trimIndent()
+        val times = mutableListOf<Pair<Long, Long>>()
+        val stats = XmltvParser.parse(guide.byteInputStream(), feedId = 1L) {
+            times.add(it.startUtcMillis to it.endUtcMillis)
+        }
+        fun utc(value: String) = XmltvParser.parseXmltvTime(value)!!
+        assertThat(stats.programmeCount).isEqualTo(3)
+        assertThat(times).containsExactly(
+            utc("20260102052742") to utc("20260102063000"),
+            utc("20260218000000") to utc("20260218010000"),
+            utc("20260218011500") to utc("20260218014500"),
+        ).inOrder()
+    }
+
+    @Test
     fun `the parser hands programmes out long before the guide has been read`() = runBlocking {
         val guide = GeneratedGuide(channels, perChannel, now)
         var servedAtFirst = -1L
@@ -172,7 +196,7 @@ class LargeGuideImportTest {
         val guide = GeneratedGuide(channels, perChannel, now)
         val http = serving(guide)
 
-        val real = db.programmes()
+        val real = ImportProgrammeDao(db)
         var batches = 0
         var largestBatch = 0
         var written = 0

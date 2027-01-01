@@ -45,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -53,7 +54,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -113,6 +113,7 @@ import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -222,7 +223,7 @@ fun GuideGrid(
     Column(modifier.fillMaxSize()) {
         // No pager buttons: the programme blocks are d-pad focusable, so moving right along a row
         // scrolls the whole timeline (header and every row in lock-step) on its own.
-        TimeHeader(windowStartMillis, nowMillis, scroll, heights.timeHeaderDp.dp)
+        TimeHeader(windowStartMillis, nowMillis, scroll, heights.timeHeaderDp.dp, stripSpan)
 
         LazyColumn(
             state = listState,
@@ -526,7 +527,7 @@ private fun ChannelListRow(
                 if (it.isFocused) onFocus()
             }
             .guideChannelActivation(
-                enabled = focused,
+                enabled = { focused },
                 onClick = onSelect,
                 onTap = onTap,
                 onLongClick = { onLongPress?.invoke() ?: onOpenOptions() },
@@ -714,7 +715,10 @@ private fun FavouriteMarker() {
 }
 
 @Composable
-private fun TimeHeader(windowStartMillis: Long, nowMillis: Long, scroll: androidx.compose.foundation.ScrollState, height: Dp) {
+private fun TimeHeader(
+    windowStartMillis: Long, nowMillis: Long, scroll: androidx.compose.foundation.ScrollState,
+    height: Dp, stripSpan: State<StripSpan?>,
+) {
     Row(Modifier.fillMaxWidth().height(height)) {
         TodayAndTime(nowMillis, Modifier.width(CHANNEL_COLUMN).height(height))
         Row(
@@ -722,7 +726,7 @@ private fun TimeHeader(windowStartMillis: Long, nowMillis: Long, scroll: android
                 .horizontalScroll(scroll)
                 .background(MaterialTheme.colorScheme.surface),
         ) {
-            HalfHours(windowStartMillis, GuideDays.dayOf(nowMillis), HOURS_IN_WINDOW * 2, height)
+            HalfHours(windowStartMillis, GuideDays.dayOf(nowMillis), HOURS_IN_WINDOW * 2, height, stripSpan.value)
         }
     }
 }
@@ -754,7 +758,9 @@ internal fun TodayAndTime(nowMillis: Long, modifier: Modifier = Modifier) {
 
 /** [count] half hours side by side. Those that aren't [today]'s have their date beside them: see [GuideDays]. */
 @Composable
-internal fun HalfHours(windowStartMillis: Long, today: Long, count: Int, height: Dp) {
+internal fun HalfHours(
+    windowStartMillis: Long, today: Long, count: Int, height: Dp, span: StripSpan? = null,
+) {
     val density = LocalDensity.current
     val style = MaterialTheme.typography.bodyMedium
     val dateSize = MaterialTheme.typography.labelMedium.fontSize
@@ -782,6 +788,11 @@ internal fun HalfHours(windowStartMillis: Long, today: Long, count: Int, height:
         // apart at a fractional density.
         val fromPx = GuideStrip.px(i * HALF_HOUR_WIDTH.value, density.density)
         val toPx = GuideStrip.px((i + 1) * HALF_HOUR_WIDTH.value, density.density)
+        // Keep the exact scroll range, but only lay out text near the visible programmes.
+        if (span != null && (toPx <= span.fromPx || fromPx >= span.toPx)) {
+            Spacer(Modifier.widthPx(toPx - fromPx).height(height))
+            return@forEachIndexed
+        }
         Box(
             Modifier.widthPx(toPx - fromPx).height(height).padding(start = LABEL_START),
             contentAlignment = Alignment.CenterStart,
@@ -893,7 +904,7 @@ private fun GuideRow(
                     if (it.isFocused) onFocus()
                 }
                 .guideChannelActivation(
-                    enabled = focused,
+                    enabled = { focused },
                     onClick = onSelect,
                     onTap = onTap,
                     onLongClick = onOpenOptions,
@@ -981,7 +992,7 @@ private fun GuideRow(
                 // its siblings, so Compose never disposes and recreates the focused block — which
                 // would drop focus out of the strip.
                 val density = LocalDensity.current.density
-                var focusedBlock by remember { mutableIntStateOf(-1) }
+                var focusedSlot by remember { mutableStateOf<ProgrammeSlot?>(null) }
                 val slots = remember(programmes, windowStartMillis, density) {
                     GuideStrip.layout(
                         starts = programmes.map { it.startUtcMillis },
@@ -992,11 +1003,25 @@ private fun GuideRow(
                         density = density,
                     )
                 }
+                val blockKeys = remember { BlockKeys() }
+                val heir = remember(programmes) { blockKeys.follow(programmes, focusedSlot) }
+                SideEffect {
+                    // The block has never lost the highlight, so nothing else tells what is highlighted now.
+                    if (heir != null && focusedSlot == heir.after) {
+                        focusedSlot = heir.slot
+                        onProgrammeFocus(heir.programme)
+                    }
+                }
+                val focusedBlock = remember(programmes, focusedSlot) {
+                    val slot = heir?.takeIf { it.after == focusedSlot }?.slot ?: focusedSlot
+                    slot?.let { programmes.indexOfFirst(it::matches) } ?: -1
+                }
                 val shown = remember(slots, span, focusedBlock) { GuideStrip.toCompose(slots, span, focusedBlock) }
                 Box(Modifier.widthPx(GuideStrip.totalWidthPx(slots)).fillMaxHeight()) {
                     for (block in shown) {
-                        key(block.index, block.startPx) {
-                            val programme = programmes[block.index]
+                        val programme = programmes[block.index]
+                        val slot = ProgrammeSlot(programme)
+                        key(blockKeys.of(slot)) {
                             val isNow = nowMillis in programme.startUtcMillis until programme.endUtcMillis
                             ProgrammeBlock(
                                 title = programme.title,
@@ -1007,10 +1032,10 @@ private fun GuideRow(
                                 onClick = { onProgramme(programme) },
                                 onFocusChange = { isFocused ->
                                     if (isFocused) {
-                                        focusedBlock = block.index
+                                        focusedSlot = slot
                                         onProgrammeFocus(programme)
-                                    } else if (focusedBlock == block.index) {
-                                        focusedBlock = -1
+                                    } else if (focusedSlot == slot) {
+                                        focusedSlot = null
                                     }
                                 },
                                 modifier = Modifier.offset { IntOffset(block.startPx, 0) },
@@ -1020,6 +1045,52 @@ private fun GuideRow(
                 }
             }
         }
+    }
+}
+
+// The unique key used by the guide database. When the window advances, the same
+// broadcast can move both in pixels and in the list as expired programmes drop out.
+private data class ProgrammeSlot(val feedId: Long, val channelId: String, val start: Long) {
+    constructor(p: Programme) : this(p.feedId, p.epgChannelId, p.startUtcMillis)
+
+    fun matches(p: Programme) =
+        p.feedId == feedId && p.epgChannelId == channelId && p.startUtcMillis == start
+}
+
+/**
+ * What the blocks of a row are known by to Compose: each by its programme, so that the highlight stays on it wherever
+ * the window moves it to. When the one with the highlight has ended and is gone from the row, the programme nearest
+ * to it takes over its block, and the highlight with it. To move the highlight afterwards would be too late: it is
+ * out of the guide by then, and the next press of a button starts from somewhere else.
+ */
+private class BlockKeys {
+    /** [programme] is highlighted in the block that goes by [key], [after] another one. */
+    class Heir(val programme: Programme, val after: ProgrammeSlot, val key: ProgrammeSlot) {
+        val slot = ProgrammeSlot(programme)
+    }
+
+    private var heir: Heir? = null
+
+    fun of(slot: ProgrammeSlot): ProgrammeSlot = heir?.let { heir ->
+        when (slot) {
+            heir.slot -> heir.key
+            // The programme that had it is back, with the window: no two blocks may go by the same one.
+            heir.key -> heir.slot
+            else -> slot
+        }
+    } ?: slot
+
+    /** The row has [programmes] now, and [highlighted] had the highlight until then. Who has taken over a block, if anyone. */
+    fun follow(programmes: List<Programme>, highlighted: ProgrammeSlot?): Heir? {
+        if (highlighted == null) {
+            heir = null
+        } else if (programmes.none(highlighted::matches)) {
+            heir = programmes.minByOrNull { abs(it.startUtcMillis - highlighted.start) }?.let { Heir(it, highlighted, of(highlighted)) }
+        } else if (highlighted != heir?.slot) {
+            // Otherwise it goes on by the key it has taken over: with its own, its block would be made anew.
+            heir = null
+        }
+        return heir
     }
 }
 
@@ -1198,7 +1269,7 @@ private fun Key.guideVerticalDirection(): GuideDirectionRepeatGate.Direction? = 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 internal fun Modifier.guideChannelActivation(
-    enabled: Boolean,
+    enabled: () -> Boolean,
     onClick: () -> Unit,
     onTap: () -> Unit = onClick,
     onLongClick: () -> Unit,
@@ -1209,7 +1280,8 @@ internal fun Modifier.guideChannelActivation(
     var longPressTriggered by remember { mutableStateOf(false) }
     var longPressJob by remember { mutableStateOf<Job?>(null) }
     return onPreviewKeyEvent { event ->
-        if (!enabled || !event.key.isGuideSelectKey()) return@onPreviewKeyEvent false
+        // A direction and OK can arrive before the new row has recomposed.
+        if (!enabled() || !event.key.isGuideSelectKey()) return@onPreviewKeyEvent false
         when (event.type) {
             KeyEventType.KeyDown -> {
                 val nativeEvent = event.nativeKeyEvent
