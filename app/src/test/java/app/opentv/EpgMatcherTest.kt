@@ -630,4 +630,38 @@ class EpgMatcherTest {
         assertThat(index.matchName("FR┃ FRANCE 2 SD")).isEqualTo("C2")
         assertThat(index.matchName("FR┃ FRANCE 3 HD 4ᴋ ◉ rec")).isEqualTo("C3")
     }
+
+    @Test
+    fun `l'equipe goes by several names`() {
+        val guideNames = listOf("L'Equipe", "L'Équipe", "La chaine l’Équipe", "La Chaîne L'Équipe HD", "L'Équipe 21", "L Equipe", "LEquipe TV")
+        val providerNames = listOf("FR┃ L-EQUIPE FHD", "L-EQUIPE", "FR┃ L'EQUIPE 21 HD", "FR┃ LEQUIPE", "FR| LA CHAINE L'EQUIPE")
+        for (guide in guideNames) {
+            val index = EpgMatcher.buildIndex(listOf("LEquipe21.fr" to guide, "Live1.fr" to "L'Equipe Live 1"))
+            for (name in providerNames) assertThat(index.matchName(name)).isEqualTo("LEquipe21.fr")
+            assertThat(index.matchName("FR┃ LEQUIPE LIVE 1")).isEqualTo("Live1.fr")
+            assertThat(index.matchName("FR┃ LEQUIPE LIVE 2")).isNull()
+        }
+    }
+
+    @Test
+    fun `a listing without programmes does not hide another spelling that has them`() {
+        val provider = listOf("lequipe" to "L-EQUIPE", "teva" to "TEVA")
+        val french = listOf("LEquipe21.fr" to "La chaine l’Équipe", "Teva.fr" to "Téva")
+        val index = EpgMatcher.buildIndex(listOf(provider, french), setOf("LEquipe21.fr", "Teva.fr"))
+
+        assertThat(index.matchName("FR┃ L-EQUIPE HD")).isEqualTo("LEquipe21.fr")
+        assertThat(index.matchName("FR┃ TEVA HD")).isEqualTo("Teva.fr")
+        // With no programmes anywhere, it stays with the name as it is written.
+        assertThat(EpgMatcher.buildIndex(listOf(provider, french), emptySet()).matchName("FR┃ TEVA HD")).isEqualTo("teva")
+    }
+
+    @Test
+    fun `two guides with the channel under different ids are no question`() {
+        val one = listOf("LEquipe21.fr" to "La chaine l’Équipe")
+        val other = listOf("equipe" to "L'Équipe 21")
+        val index = EpgMatcher.buildIndex(listOf(one, other), setOf("LEquipe21.fr", "equipe"))
+
+        assertThat(index.matchName("FR┃ L-EQUIPE")).isEqualTo("LEquipe21.fr")
+        assertThat(index.matchName("L-EQUIPE")).isEqualTo("LEquipe21.fr")
+    }
 }

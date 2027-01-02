@@ -72,6 +72,8 @@ import kotlin.math.abs
  * `L'EQUIPE` is `L'Équipe`, and `BEIN SPORT 1` is `beIN SPORTS 1`. That is looked at last, when no guide has the
  * name as it is written, and then only the whole name counts ([respelled]). With the s it takes the same
  * country on both sides, as `Sky Sport 1` and `Sky Sports 1` are two countries' channels.
+ * The same look settles the few channels that go by several names ([L_EQUIPE]). It is also taken where
+ * the name as it is written only leads to a guide channel without programmes.
  *
  * ## Why the index is sorted
  *
@@ -149,8 +151,8 @@ object EpgMatcher {
         internal val latinParts: Index? = null,
         /** Each guide with programmes by itself, if there are others in here. */
         private val each: List<Index> = emptyList(),
-        /** The names that can be spelled more plainly, by that spelling. */
-        internal val respelled: Index? = null,
+        /** Each guide by itself, by the plainest spelling of its names. */
+        internal val respelled: List<Index> = emptyList(),
     ) {
         /** See [EpgMatcher.matchName]. */
         fun matchName(providerName: String): String? = matchName(providerName, listOf(this))
@@ -176,8 +178,8 @@ object EpgMatcher {
             return found.firstOrNull()?.takeIf { found.size == 1 || country != null && found.all { it.name.country == country } }
         }
 
-        /** The guide's channel that has all of this [name], and nothing more. */
-        internal fun named(name: Name): Listing? = channelOf(name.key, name)
+        /** The guide's channels that have all of this [key], and nothing more. */
+        internal fun named(key: String): Collection<Listing> = exact[key]?.let(::listOf) ?: alike[key].orEmpty()
 
         /** The guide's channel with this key. If several have it, the one that agrees with [name], if only one does. */
         private fun channelOf(key: String, name: Name): Listing? {
@@ -260,9 +262,19 @@ object EpgMatcher {
         guides: List<Index>,
         listed: Set<String> = emptySet(),
         quality: Int? = null,
-    ): String? = matchAsWritten(providerName, guides, listed, quality) ?: matchRespelled(providerName, guides, quality)
+    ): String? {
+        val written = matchAsWritten(providerName, guides, listed, quality)
+        if (written?.filled == true) return written.epgId
+        // A provider's own guide often lists the channel without programmes, where another has them.
+        val respelled = matchRespelled(providerName, guides, quality)
+        return (respelled?.takeIf { it.filled } ?: written ?: respelled)?.epgId
+    }
 
-    private fun matchRespelled(providerName: String, guides: List<Index>, quality: Int?): String? {
+    private class Match(val epgId: String, val filled: Boolean)
+
+    private fun Listing.matchFor(quality: Int): Match? = idFor(quality)?.let { Match(it, filled) }
+
+    private fun matchRespelled(providerName: String, guides: List<Index>, quality: Int?): Match? {
         if (ChannelNameNormalizer.isSeparatorRow(providerName) || ChannelNameNormalizer.isAdultName(providerName)) return null
         val n = ChannelNameNormalizer.normalize(respelled(providerName))
         val ends = sortedEnds(n.baseName)
@@ -279,16 +291,30 @@ object EpgMatcher {
             return name.country != null && name.country == other.country || name.key.startsWith("beinsport") && !isArabic
         }
 
-        val found = guides.map { guide -> listOfNotNull(guide, guide.respelled).mapNotNull { it.named(name) }.filter(::fits).distinct() }
-        for (channels in found) {
-            val filled = channels.filter { it.filled }
-            if (filled.size > 1) return null
-            filled.firstOrNull()?.idFor(rank)?.let { return it }
+        /** The answer of several guides, if they can only mean the same channel. */
+        fun pick(channels: List<Listing>): Listing? {
+            channels.singleOrNull()?.let { return it }
+            val country = name.country ?: channels.firstOrNull()?.name?.country
+            return channels.firstOrNull { country != null && it.name.country == country }
+                ?.takeIf { name.country != null || channels.all { it.name.country == country } }
+                // There is only one of these in the world.
+                ?: channels.firstOrNull()?.takeIf { name.key == L_EQUIPE_KEY }
         }
-        return found.firstNotNullOfOrNull { it.singleOrNull()?.idFor(rank) }
+
+        var unfilled: Match? = null
+        for (guide in guides) {
+            // Two channels of one guide that both fit are a question, whichever has programmes.
+            val found = guide.respelled.mapNotNull { one ->
+                val fitting = one.named(name.key).filter(::fits)
+                fitting.singleOrNull()?.takeIf { it.idFor(rank) != null }
+            }
+            pick(found.filter { it.filled })?.let { return it.matchFor(rank) }
+            if (unfilled == null) unfilled = pick(found)?.matchFor(rank)
+        }
+        return unfilled
     }
 
-    private fun matchAsWritten(providerName: String, guides: List<Index>, listed: Set<String>, quality: Int?): String? {
+    private fun matchAsWritten(providerName: String, guides: List<Index>, listed: Set<String>, quality: Int?): Match? {
         // A divider row (`###### ROMANIA ######`) is a label, not a channel.
         if (ChannelNameNormalizer.isSeparatorRow(providerName)) return null
         val n = ChannelNameNormalizer.normalize(providerName)
@@ -303,14 +329,14 @@ object EpgMatcher {
         // `AR|` stands for Arabic at least as often as for Argentina.
         val name = Name(key, ends, signsOf(n), n.region?.takeIf { it != "AR" }?.let(::countryOf))
         for (guide in guides) {
-            guide.find(name)?.takeIf { it.filled }?.idFor(rank)?.let { return it }
-            guide.findInEach(name)?.idFor(rank)?.let { return it }
+            guide.find(name)?.takeIf { it.filled }?.matchFor(rank)?.let { return it }
+            guide.findInEach(name)?.matchFor(rank)?.let { return it }
         }
-        guides.firstNotNullOfOrNull { it.find(name)?.idFor(rank) }?.let { return it }
+        guides.firstNotNullOfOrNull { it.find(name)?.matchFor(rank) }?.let { return it }
 
-        if (key == n.formerKey) return guides.firstNotNullOfOrNull { it.latinParts?.find(Name(key, ends))?.idFor(rank) }
+        if (key == n.formerKey) return guides.firstNotNullOfOrNull { it.latinParts?.find(Name(key, ends))?.matchFor(rank) }
         val latin = latinPartOf(n.baseName)?.takeIf { it.key !in listed } ?: return null
-        return guides.firstNotNullOfOrNull { it.find(latin)?.idFor(rank) }
+        return guides.firstNotNullOfOrNull { it.find(latin)?.matchFor(rank) }
     }
 
     /** The lookup for a single guide. */
@@ -336,7 +362,7 @@ object EpgMatcher {
     ): Index {
         val whole = IndexBuilder(exactOnly = otherNames)
         val latinParts = IndexBuilder(exactOnly = otherNames)
-        val respelled = IndexBuilder(exactOnly = true)
+        val respelled = ArrayList<Index>()
         val each = ArrayList<Index>()
 
         for (guide in guides) {
@@ -344,11 +370,11 @@ object EpgMatcher {
                 val filled = populated != null && epgId in populated
                 (if (otherNames) listOf(name) else listOf(name, epgId)).mapNotNull { aliasOf(epgId, it, filled) }
             }
+            val plainly = IndexBuilder(exactOnly = true)
             for ((epgId, name) in guide) {
-                val plain = respelled(name)
-                if (plain == name) continue
-                aliasOf(epgId, plain, populated != null && epgId in populated, SPORTS.containsMatchIn(name))?.let(respelled::add)
+                aliasOf(epgId, respelled(name), populated != null && epgId in populated, SPORTS.containsMatchIn(name))?.let(plainly::add)
             }
+            respelled += plainly.build()
             for (alias in aliases) {
                 whole.add(alias)
                 alias.latinPart?.let { latinParts.add(alias, filedAs = it) }
@@ -358,7 +384,7 @@ object EpgMatcher {
                 each += IndexBuilder(exactOnly = otherNames).also { for (alias in aliases) it.add(alias) }.build()
             }
         }
-        return whole.build(latinParts.build(), each, respelled.build())
+        return whole.build(latinParts.build(), each, respelled)
     }
 
     /** Null for what can't be matched. */
@@ -380,7 +406,7 @@ object EpgMatcher {
         return Alias(epgId, name, latinPartOf(normalized.baseName), normalized.qualityRank, filled)
     }
 
-    /** [name] without accents on Latin letters, and with `Sport` for `Sports`. */
+    /** [name] without accents on Latin letters, with `Sport` for `Sports`, and with one name for L'Équipe. */
     internal fun respelled(name: String): String {
         val plain = if (name.all { it.code < 128 }) name else buildString(name.length) {
             for (c in name) {
@@ -397,8 +423,18 @@ object EpgMatcher {
                 }
             }
         }
-        return SPORTS.replace(plain) { it.value.dropLast(1) }
+        return L_EQUIPE.replace(SPORTS.replace(plain) { it.value.dropLast(1) }, "L'Equipe")
     }
+
+    /**
+     * The French sports channel was L'Équipe 21 and is La chaîne L'Équipe, and lists have it by any of these.
+     * `L'Equipe Live 1` is still told apart by what follows.
+     */
+    private val L_EQUIPE = Regex(
+        """(?<![\p{L}\p{Nd}])(?:(?:la\s+)?chaine\s+)?l[\s'’‘`´_-]{0,3}equipe(?:[\s-]?(?:21|tv))?(?![\p{L}\p{Nd}])""",
+        RegexOption.IGNORE_CASE,
+    )
+    private const val L_EQUIPE_KEY = "lequipe"
 
     /** Also in `beINSPORTS1`. */
     private val SPORTS = Regex("sports(?![a-z])", RegexOption.IGNORE_CASE)
@@ -417,7 +453,7 @@ object EpgMatcher {
         fun add(alias: Alias, filedAs: Name = alias.name) {
             val name = alias.name
             val channel = byId.getOrPut(alias.epgId) {
-                byName.getOrPut(Triple(name.key, name.signs, name.country)) { Listing(name) }
+                byName.getOrPut(listOf(name.key, name.signs, name.country, name.plural)) { Listing(name) }
                     .also { it.add(alias.epgId, alias.quality, alias.filled) }
             }
             val key = filedAs.key
@@ -429,7 +465,7 @@ object EpgMatcher {
             wordEnds.getOrPut(key) { HashSet() }.addAll(filedAs.ends.asList())
         }
 
-        fun build(latinParts: Index? = null, each: List<Index> = emptyList(), respelled: Index? = null): Index {
+        fun build(latinParts: Index? = null, each: List<Index> = emptyList(), respelled: List<Index> = emptyList()): Index {
             alike.keys.forEach(exact::remove)
             return Index(
                 exact,

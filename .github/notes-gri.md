@@ -3,6 +3,8 @@
 - Trier par ajout récent, année, note ou A–Z, dans les catégories et la recherche
 - Recherche en grandes affiches, sur tout l'écran avec le clavier de la TV
 - Guide TV : une chaîne est reconnue même sans ses accents ou son « s » (L'EQUIPE et L'Équipe, BEIN SPORT 1 et beIN SPORTS 1)
+- Guide TV : L'Équipe est reconnue sous tous ses noms (L-EQUIPE, L'Équipe 21, La chaîne L'Équipe)
+- Guide TV : si un guide connaît une chaîne mais n'a pas ses programmes, l'app cherche dans les autres
 - Le nombre de titres à côté de chaque catégorie
 - Recherche : les ajouts récents d'abord, et un filtre chaînes, guide, films ou séries
 
