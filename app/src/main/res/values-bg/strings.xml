@@ -465,6 +465,10 @@
     <string name="vod_large_provider_note">При голям доставчик първия път може да отнеме няколко минути.</string>
     <string name="vod_recommended">Препоръчано за вас</string>
     <string name="vod_recently_added">Наскоро добавени</string>
+    <string name="vod_newest">Нови</string>
+    <string name="vod_sort_by">Подреждане по</string>
+    <string name="vod_sort_year">Година</string>
+    <string name="vod_sort_rating">Оценка</string>
     <string name="vod_categories">Категории</string>
     <string name="vod_watch_now">Гледай сега</string>
     <string name="vod_resume">Продължи</string>

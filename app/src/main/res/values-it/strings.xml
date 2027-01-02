@@ -465,6 +465,10 @@
     <string name="vod_large_provider_note">Con un provider di grandi dimensioni la prima volta può richiedere qualche minuto.</string>
     <string name="vod_recommended">Consigliati per te</string>
     <string name="vod_recently_added">Aggiunti di recente</string>
+    <string name="vod_newest">Novità</string>
+    <string name="vod_sort_by">Ordina per</string>
+    <string name="vod_sort_year">Anno</string>
+    <string name="vod_sort_rating">Voto</string>
     <string name="vod_categories">Categorie</string>
     <string name="vod_watch_now">Guarda ora</string>
     <string name="vod_resume">Riprendi</string>

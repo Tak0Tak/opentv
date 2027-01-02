@@ -465,6 +465,10 @@
     <string name="vod_large_provider_note">Nagyobb szolgáltató esetén ez első alkalommal néhány percet is igénybe vehet.</string>
     <string name="vod_recommended">Ajánlott Önnek</string>
     <string name="vod_recently_added">Nemrég hozzáadva</string>
+    <string name="vod_newest">Újdonságok</string>
+    <string name="vod_sort_by">Rendezés</string>
+    <string name="vod_sort_year">Év</string>
+    <string name="vod_sort_rating">Értékelés</string>
     <string name="vod_categories">Kategóriák</string>
     <string name="vod_watch_now">Nézze most</string>
     <string name="vod_resume">Folytatás</string>

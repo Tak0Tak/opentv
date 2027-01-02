@@ -58,6 +58,7 @@ import app.opentv.data.model.Category
 import app.opentv.data.model.Source
 import app.opentv.ui.COMPACT_WIDTH_DP
 import app.opentv.ui.KeepInView
+import app.opentv.ui.NEWEST_TITLES
 import app.opentv.ui.RemoteTextField
 import app.opentv.ui.isCompactWidth
 
@@ -109,10 +110,13 @@ internal const val CATEGORY_FILTER_THRESHOLD = 12
 @Composable
 internal fun VodCategoryPickerLayout(
     allLabel: String,
+    /** Null where there is no such thing: an add-on doesn't tell. */
+    newestLabel: String?,
     categories: List<Category>,
     selectedCategory: String?,
     choices: VodChoices,
     onSelectAll: () -> Unit,
+    onSelectNewest: () -> Unit,
     onSelectCategory: (Category) -> Unit,
     onChoose: (Long?) -> Unit,
     content: @Composable (Modifier) -> Unit,
@@ -121,7 +125,8 @@ internal fun VodCategoryPickerLayout(
     val selectedSource = choices.provider
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
     val current = categories.firstOrNull { it.browseKey() == selectedCategory }
-    val currentLabel = current?.let { categoryLabel(it, sources, selectedSource) } ?: allLabel
+    val newest = newestLabel.takeIf { selectedCategory == NEWEST_TITLES }
+    val currentLabel = current?.let { categoryLabel(it, sources, selectedSource) } ?: newest ?: allLabel
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -144,7 +149,7 @@ internal fun VodCategoryPickerLayout(
                 if (choices.addon == null || categories.isNotEmpty()) {
                     CategoryButton(
                         label = stringResource(R.string.vod_category_button, currentLabel),
-                        selected = current != null,
+                        selected = current != null || newest != null,
                         onClick = { pickerOpen = true },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                     )
@@ -156,6 +161,7 @@ internal fun VodCategoryPickerLayout(
         if (pickerOpen) {
             VodCategoryPicker(
                 allLabel = allLabel,
+                newestLabel = newestLabel,
                 categories = categories,
                 selectedCategory = selectedCategory,
                 sources = sources,
@@ -164,6 +170,10 @@ internal fun VodCategoryPickerLayout(
                 onSelectAll = {
                     pickerOpen = false
                     onSelectAll()
+                },
+                onSelectNewest = {
+                    pickerOpen = false
+                    onSelectNewest()
                 },
                 onSelectCategory = {
                     pickerOpen = false
@@ -244,12 +254,14 @@ internal fun VodChip(label: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun VodCategoryPicker(
     allLabel: String,
+    newestLabel: String?,
     categories: List<Category>,
     selectedCategory: String?,
     sources: List<Source>,
     selectedSource: Long?,
     onDismiss: () -> Unit,
     onSelectAll: () -> Unit,
+    onSelectNewest: () -> Unit,
     onSelectCategory: (Category) -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
@@ -292,7 +304,7 @@ private fun VodCategoryPicker(
             // Open at the chosen category, not at the top of a long list.
             val startIndex = remember {
                 val i = labelled.indexOfFirst { it.first.browseKey() == selectedCategory }
-                if (i < 0) 0 else i + 1
+                if (i < 0) 0 else i + if (newestLabel == null) 1 else 2
             }
             val listState = rememberLazyListState(initialFirstVisibleItemIndex = (startIndex - 2).coerceAtLeast(0))
 
@@ -312,6 +324,9 @@ private fun VodCategoryPicker(
                 if (!filtering) {
                     item(key = "all") {
                         PickerEntry(allLabel, selected = selectedCategory == null, onClick = onSelectAll)
+                    }
+                    if (newestLabel != null) item(key = "newest") {
+                        PickerEntry(newestLabel, selected = selectedCategory == NEWEST_TITLES, onClick = onSelectNewest)
                     }
                 }
                 items(shown, key = { it.first.browseKey() }) { (category, label) ->

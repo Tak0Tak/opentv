@@ -461,6 +461,10 @@
     <string name="vod_large_provider_note">ผู้ให้บริการรายใหญ่อาจใช้เวลาสองสามนาทีในครั้งแรก</string>
     <string name="vod_recommended">แนะนำสำหรับคุณ</string>
     <string name="vod_recently_added">เพิ่มล่าสุด</string>
+    <string name="vod_newest">มาใหม่</string>
+    <string name="vod_sort_by">เรียงตาม</string>
+    <string name="vod_sort_year">ปี</string>
+    <string name="vod_sort_rating">คะแนน</string>
     <string name="vod_categories">หมวดหมู่</string>
     <string name="vod_watch_now">ดูตอนนี้</string>
     <string name="vod_resume">ดูต่อ</string>

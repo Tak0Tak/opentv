@@ -491,18 +491,20 @@ class CatalogRepository(
     // A category of films or shows that the viewer has hidden is left out (#145), unless the caller asks
     // for it: Search has a box for that. The box brings back hidden languages too, as it does for channels.
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun searchMovies(query: String, includeHiddenCategories: Boolean = false): Flow<List<Movie>> {
+    fun searchMovies(query: String, includeHiddenCategories: Boolean = false, order: TitleOrder = TitleOrder.ADDED): Flow<List<Movie>> {
         val matches = SearchFold.matcher(query)
         return whenSectionOn(settings.moviesEnabled) {
             (if (includeHiddenCategories) flowOf("") else observeClosedTitles(StreamKind.MOVIE))
                 .combine(hiddenLanguagesIn(StreamKind.MOVIE, includeHiddenCategories), ::Pair)
                 .flatMapLatest { (closed, languages) ->
-                    movieDao.searchLoose(SearchFold.likePattern(query), query.trim(), closed, looseLimit(languages))
+                    movieDao.searchLoose(SearchFold.likePattern(query), query.trim(), closed, order.name, looseLimit(languages))
                         .map { rows ->
                             val context = currentCoroutineContext()
                             val ids = rows.asSequence().onEach { context.ensureActive() }
                                 .filter { matches(it.name) && languages?.hides(it.sourceId, it.categoryId, it.name) != true }
-                                .map { it.id }.take(SEARCH_LIMIT).toList()
+                                .toList()
+                                .inTitleOrder(order, { it.name }, { it.addedMillis }, { it.year }, { it.rating })
+                                .take(SEARCH_LIMIT).map { it.id }
                             val found = (if (ids.isEmpty()) emptyList() else movieDao.searchByIds(ids, closed))
                                 .filter { matches(it.name) }.associateBy { it.id }
                             ids.mapNotNull(found::get)
@@ -513,18 +515,20 @@ class CatalogRepository(
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun searchSeries(query: String, includeHiddenCategories: Boolean = false): Flow<List<Series>> {
+    fun searchSeries(query: String, includeHiddenCategories: Boolean = false, order: TitleOrder = TitleOrder.ADDED): Flow<List<Series>> {
         val matches = SearchFold.matcher(query)
         return whenSectionOn(settings.seriesEnabled) {
             (if (includeHiddenCategories) flowOf("") else observeClosedTitles(StreamKind.SERIES))
                 .combine(hiddenLanguagesIn(StreamKind.SERIES, includeHiddenCategories), ::Pair)
                 .flatMapLatest { (closed, languages) ->
-                    seriesDao.searchLoose(SearchFold.likePattern(query), query.trim(), closed, looseLimit(languages))
+                    seriesDao.searchLoose(SearchFold.likePattern(query), query.trim(), closed, order.name, looseLimit(languages))
                         .map { rows ->
                             val context = currentCoroutineContext()
                             val ids = rows.asSequence().onEach { context.ensureActive() }
                                 .filter { matches(it.name) && languages?.hides(it.sourceId, it.categoryId, it.name) != true }
-                                .map { it.id }.take(SEARCH_LIMIT).toList()
+                                .toList()
+                                .inTitleOrder(order, { it.name }, { it.addedMillis }, { it.year }, { it.rating })
+                                .take(SEARCH_LIMIT).map { it.id }
                             val found = (if (ids.isEmpty()) emptyList() else seriesDao.searchByIds(ids, closed))
                                 .filter { matches(it.name) }.associateBy { it.id }
                             ids.mapNotNull(found::get)

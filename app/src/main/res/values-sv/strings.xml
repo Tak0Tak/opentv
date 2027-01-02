@@ -465,6 +465,10 @@
     <string name="vod_large_provider_note">En stor leverantör kan ta ett par minuter första gången.</string>
     <string name="vod_recommended">Rekommenderat för dig</string>
     <string name="vod_recently_added">Nyligen tillagda</string>
+    <string name="vod_newest">Nyheter</string>
+    <string name="vod_sort_by">Sortera efter</string>
+    <string name="vod_sort_year">År</string>
+    <string name="vod_sort_rating">Betyg</string>
     <string name="vod_categories">Kategorier</string>
     <string name="vod_watch_now">Titta nu</string>
     <string name="vod_resume">Återuppta</string>

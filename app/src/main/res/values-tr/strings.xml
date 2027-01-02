@@ -465,6 +465,10 @@
     <string name="vod_large_provider_note">Büyük bir sağlayıcıda ilk seferde bu birkaç dakika sürebilir.</string>
     <string name="vod_recommended">Size özel öneriler</string>
     <string name="vod_recently_added">Son eklenenler</string>
+    <string name="vod_newest">Yeniler</string>
+    <string name="vod_sort_by">Sırala</string>
+    <string name="vod_sort_year">Yıl</string>
+    <string name="vod_sort_rating">Puan</string>
     <string name="vod_categories">Kategoriler</string>
     <string name="vod_watch_now">Şimdi izle</string>
     <string name="vod_resume">Devam et</string>

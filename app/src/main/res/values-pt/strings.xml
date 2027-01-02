@@ -469,6 +469,10 @@
     <string name="vod_large_provider_note">Um fornecedor com muito conteúdo pode demorar alguns minutos na primeira vez.</string>
     <string name="vod_recommended">Recomendado para si</string>
     <string name="vod_recently_added">Adicionado recentemente</string>
+    <string name="vod_newest">Novidades</string>
+    <string name="vod_sort_by">Ordenar por</string>
+    <string name="vod_sort_year">Ano</string>
+    <string name="vod_sort_rating">Classificação</string>
     <string name="vod_categories">Categorias</string>
     <string name="vod_watch_now">Ver agora</string>
     <string name="vod_resume">Retomar</string>

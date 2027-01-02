@@ -27,8 +27,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -74,9 +76,13 @@ import app.opentv.data.model.Category
 import app.opentv.data.model.Movie
 import app.opentv.data.model.Series
 import app.opentv.data.parser.displayTitle
+import app.opentv.data.repo.TitleOrder
 import app.opentv.data.repo.VodFailure
+import app.opentv.data.repo.moviesInOrder
+import app.opentv.data.repo.seriesInOrder
 import app.opentv.ui.VodViewModel
 import app.opentv.ui.ComesBack
+import app.opentv.ui.NEWEST_TITLES
 import app.opentv.ui.rememberListStateAtStart
 import app.opentv.ui.rememberWayBack
 import coil3.compose.AsyncImage
@@ -123,7 +129,7 @@ fun MoviesScreen(
     var browseCategory by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(categories, browseCategory) {
-        if (browseCategory != null && categories.isNotEmpty() && categories.none { it.browseKey() == browseCategory }) {
+        if (browseCategory != null && browseCategory != NEWEST_TITLES && categories.isNotEmpty() && categories.none { it.browseKey() == browseCategory }) {
             browseCategory = null
         }
     }
@@ -136,7 +142,9 @@ fun MoviesScreen(
     val pane: @Composable (Modifier) -> Unit = { modifier ->
         Box(modifier) {
             when {
-                browseCategory != null -> MovieCategoryGrid(categoryMovies, viewModel, onOpenMovie)
+                browseCategory != null && (browseCategory != NEWEST_TITLES || recentlyAdded.isNotEmpty()) -> key(browseCategory) {
+                    MovieCategoryGrid(categoryMovies, viewModel, onOpenMovie)
+                }
                 !hasContent -> when {
                     vodLoading || isSyncing || rowsLoading -> LoadingVod(stringResource(R.string.vod_loading_movies))
                     hasSources && loadFailure != null -> VodLoadFailed(
@@ -179,6 +187,10 @@ fun MoviesScreen(
             browseCategory = null
             viewModel.selectMovieCategory(null)
         },
+        onSelectNewest = {
+            browseCategory = NEWEST_TITLES
+            viewModel.selectMovieCategory(NEWEST_TITLES)
+        },
         onSelectCategory = { category ->
             browseCategory = category.browseKey()
             viewModel.selectVodSource(category.sourceId)
@@ -206,6 +218,7 @@ private fun VodPage(
     selectedCategory: String?,
     isTelevision: Boolean,
     onSelectAll: () -> Unit,
+    onSelectNewest: () -> Unit,
     onSelectCategory: (Category) -> Unit,
     onChoose: (Long?) -> Unit,
     onOpenSearch: () -> Unit,
@@ -233,13 +246,14 @@ private fun VodPage(
         )
     }
     val all = stringResource(R.string.vod_all)
+    val newest = stringResource(R.string.vod_newest).takeIf { addon == null }
 
     if (prefersVodCategoryPicker(isTelevision)) {
-        VodCategoryPickerLayout(all, categories, selectedCategory, choices, onSelectAll, onSelectCategory, onChoose, shown)
+        VodCategoryPickerLayout(all, newest, categories, selectedCategory, choices, onSelectAll, onSelectNewest, onSelectCategory, onChoose, shown)
         return@ComesBack
     }
     Row(Modifier.fillMaxSize()) {
-        VodCategoryRail(title, all, categories, selectedCategory, choices, onSelectAll, onSelectCategory, onChoose)
+        VodCategoryRail(title, all, newest, categories, selectedCategory, choices, onSelectAll, onSelectNewest, onSelectCategory, onChoose)
         Column(Modifier.weight(1f).fillMaxHeight()) {
             // An add-on has a search of its own.
             if (addon == null) SearchAffordance(onOpenSearch)
@@ -284,7 +298,7 @@ fun SeriesScreen(
     var browseCategory by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(categories, browseCategory) {
-        if (browseCategory != null && categories.isNotEmpty() && categories.none { it.browseKey() == browseCategory }) {
+        if (browseCategory != null && browseCategory != NEWEST_TITLES && categories.isNotEmpty() && categories.none { it.browseKey() == browseCategory }) {
             browseCategory = null
         }
     }
@@ -295,7 +309,9 @@ fun SeriesScreen(
     val pane: @Composable (Modifier) -> Unit = { modifier ->
         Box(modifier) {
             when {
-                browseCategory != null -> SeriesCategoryGrid(categorySeries, onOpenSeries)
+                browseCategory != null && (browseCategory != NEWEST_TITLES || recentlyAdded.isNotEmpty()) -> key(browseCategory) {
+                    SeriesCategoryGrid(categorySeries, viewModel, onOpenSeries)
+                }
                 !hasContent -> when {
                     vodLoading || isSyncing || rowsLoading -> LoadingVod(stringResource(R.string.vod_loading_shows))
                     hasSources && loadFailure != null -> VodLoadFailed(
@@ -334,6 +350,10 @@ fun SeriesScreen(
         onSelectAll = {
             browseCategory = null
             viewModel.selectSeriesCategory(null)
+        },
+        onSelectNewest = {
+            browseCategory = NEWEST_TITLES
+            viewModel.selectSeriesCategory(NEWEST_TITLES)
         },
         onSelectCategory = { category ->
             browseCategory = category.browseKey()
@@ -537,18 +557,31 @@ private fun HistoryPosterRow(
 
 // ---- Whole-category browse grids ---------------------------------------------------------------
 
+/** What [posters] are sorted by, and below it the posters. */
+@Composable
+private fun TitleGrid(order: TitleOrder, onOrder: (TitleOrder) -> Unit, posters: LazyGridScope.() -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        TitleOrderChips(order, onOrder, Modifier.fillMaxWidth(), PaddingValues(horizontal = 16.dp, vertical = 4.dp))
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 140.dp),
+            // Sorted anew, it starts at the top again, and not where the poster has gone that was there.
+            state = key(order) { rememberLazyGridState() },
+            contentPadding = PaddingValues(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            content = posters,
+        )
+    }
+}
+
 /** One category's films as a poster grid. Quality variants collapse to one card, badged. */
 @Composable
 private fun MovieCategoryGrid(movies: List<Movie>, viewModel: VodViewModel, onOpenMovie: (Movie) -> Unit) {
     if (movies.isEmpty()) { LoadingVod(stringResource(R.string.vod_loading_movies)); return }
-    val groups = remember(movies) { viewModel.collapseVariants(movies) }
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 140.dp),
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
+    val order by viewModel.titleOrder.collectAsState()
+    val groups = remember(movies, order) { viewModel.collapseVariants(movies.moviesInOrder(order)) }
+    TitleGrid(order, viewModel::setTitleOrder) {
         gridItems(groups, key = { it.primary.id }) { group ->
             val quality = group.variants.firstOrNull()?.qualityLabel?.takeIf { it.isNotBlank() }
             val badge = quality
@@ -571,16 +604,12 @@ private fun MovieCategoryGrid(movies: List<Movie>, viewModel: VodViewModel, onOp
 
 /** One category's shows as a poster grid. */
 @Composable
-private fun SeriesCategoryGrid(series: List<Series>, onOpenSeries: (Series) -> Unit) {
+private fun SeriesCategoryGrid(series: List<Series>, viewModel: VodViewModel, onOpenSeries: (Series) -> Unit) {
     if (series.isEmpty()) { LoadingVod(stringResource(R.string.vod_loading_shows)); return }
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 140.dp),
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        gridItems(series, key = { it.id }) { item ->
+    val order by viewModel.titleOrder.collectAsState()
+    val sorted = remember(series, order) { series.seriesInOrder(order) }
+    TitleGrid(order, viewModel::setTitleOrder) {
+        gridItems(sorted, key = { it.id }) { item ->
             PosterCard(
                 title = item.displayTitle,
                 posterUrl = item.posterUrl,
@@ -851,10 +880,12 @@ private fun ResumeCard(item: VodViewModel.ResumeItem, onClick: () -> Unit) {
 private fun VodCategoryRail(
     title: String,
     allLabel: String,
+    newestLabel: String?,
     categories: List<Category>,
     selectedCategory: String?,
     choices: VodChoices,
     onSelectAll: () -> Unit,
+    onSelectNewest: () -> Unit,
     onSelectCategory: (Category) -> Unit,
     onChoose: (Long?) -> Unit,
 ) {
@@ -890,6 +921,9 @@ private fun VodCategoryRail(
             }
             item(key = "all") {
                 VodRailEntry(label = allLabel, selected = selectedCategory == null, onClick = onSelectAll)
+            }
+            if (newestLabel != null) item(key = "newest") {
+                VodRailEntry(label = newestLabel, selected = selectedCategory == NEWEST_TITLES, onClick = onSelectNewest)
             }
             items(categories, key = { it.browseKey() }) { category ->
                 val label = categoryLabel(category, choices.providers, choices.provider)

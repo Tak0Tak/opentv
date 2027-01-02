@@ -461,6 +461,10 @@
     <string name="vod_large_provider_note">Với nhà cung cấp lớn, lần đầu có thể mất vài phút.</string>
     <string name="vod_recommended">Đề xuất cho bạn</string>
     <string name="vod_recently_added">Mới thêm gần đây</string>
+    <string name="vod_newest">Mới</string>
+    <string name="vod_sort_by">Sắp xếp theo</string>
+    <string name="vod_sort_year">Năm</string>
+    <string name="vod_sort_rating">Đánh giá</string>
     <string name="vod_categories">Danh mục</string>
     <string name="vod_watch_now">Xem ngay</string>
     <string name="vod_resume">Tiếp tục</string>

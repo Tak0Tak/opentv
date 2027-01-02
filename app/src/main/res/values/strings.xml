@@ -881,6 +881,11 @@
     <string name="vod_large_provider_note">A large provider can take a couple of minutes the first time.</string>
     <string name="vod_recommended">Recommended for you</string>
     <string name="vod_recently_added">Recently added</string>
+    <string name="vod_newest">New</string>
+    <string name="vod_sort_by">Sort by</string>
+    <string name="vod_sort_year">Year</string>
+    <string name="vod_sort_rating">Rating</string>
+    <string name="vod_sort_name" translatable="false">A–Z</string>
     <string name="vod_categories">Categories</string>
     <string name="vod_watch_now">Watch now</string>
     <string name="vod_resume">Resume</string>

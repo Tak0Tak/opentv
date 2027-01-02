@@ -465,6 +465,10 @@
     <string name="vod_large_provider_note">برای ارائه‌دهنده‌های بزرگ، بار اول ممکن است چند دقیقه طول بکشد.</string>
     <string name="vod_recommended">پیشنهادشده برای شما</string>
     <string name="vod_recently_added">به‌تازگی افزوده‌شده</string>
+    <string name="vod_newest">تازه‌ها</string>
+    <string name="vod_sort_by">مرتب‌سازی بر اساس</string>
+    <string name="vod_sort_year">سال</string>
+    <string name="vod_sort_rating">امتیاز</string>
     <string name="vod_categories">دسته‌ها</string>
     <string name="vod_watch_now">اکنون تماشا کنید</string>
     <string name="vod_resume">ادامه</string>

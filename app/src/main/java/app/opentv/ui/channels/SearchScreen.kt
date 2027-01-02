@@ -86,6 +86,7 @@ import app.opentv.ui.VodViewModel
 import app.opentv.ui.isCompactWidth
 import app.opentv.ui.rememberWayBack
 import app.opentv.ui.settings.languageLabel
+import app.opentv.ui.vod.TitleOrderChips
 import coil3.compose.AsyncImage
 
 /**
@@ -126,6 +127,19 @@ fun SearchScreen(
     // Stays chosen for the next search, too. Where nothing is in that language, everything is shown.
     var chosenLanguage by rememberSaveable { mutableStateOf<String?>(null) }
     val language = chosenLanguage?.takeIf { it in languages.all }
+
+    // What is looked for. Chosen like the language, and pressed again to have everything back.
+    var chosenSection by rememberSaveable { mutableStateOf<SearchSection?>(null) }
+    val sections = SearchSection.entries.filter {
+        when (it) {
+            SearchSection.CHANNELS -> channelResults.isNotEmpty()
+            SearchSection.GUIDE -> programmeResults.isNotEmpty()
+            SearchSection.MOVIES -> movieResults.isNotEmpty()
+            SearchSection.SHOWS -> seriesResults.isNotEmpty()
+        }
+    }
+    val section = chosenSection?.takeIf { it in sections }
+    val order by vodViewModel.titleOrder.collectAsState()
 
     LaunchedEffect(query) {
         viewModel.setSearchQuery(query)
@@ -173,7 +187,17 @@ fun SearchScreen(
             query.trim().length < 2 -> Hint(stringResource(R.string.common_keep_typing))
             !anyResults -> Hint(stringResource(R.string.search_no_results, query))
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (channelResults.isNotEmpty()) {
+                fun shows(one: SearchSection) = one in sections && (section == null || section == one)
+                if (sections.size > 1) {
+                    item(key = "sections") {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(sections, key = { it.name }) {
+                                ChoiceChip(section == it, { chosenSection = if (section == it) null else it }, stringResource(it.label))
+                            }
+                        }
+                    }
+                }
+                if (shows(SearchSection.CHANNELS)) {
                     item { SectionHeader(stringResource(R.string.common_channels)) }
                     items(channelResults, key = { "c${it.key}" }) { row ->
                         val toggleFavourite = {
@@ -200,7 +224,7 @@ fun SearchScreen(
                     }
                 }
                 // What's on: programmes in the guide whose title or description matches.
-                if (programmeResults.isNotEmpty()) {
+                if (shows(SearchSection.GUIDE)) {
                     item { SectionHeader(stringResource(R.string.guide_search_section)) }
                     items(programmeResults, key = { "p${it.programme.epgChannelId}:${it.programme.startUtcMillis}" }) { hit ->
                         GuideSearchRow(hit) { channel ->
@@ -211,7 +235,11 @@ fun SearchScreen(
                 }
                 // The same film can be there once for every language it was dubbed in. A choice from an earlier search
                 // can be the only language here, and leave out films that don't tell theirs: it has to be there to undo.
-                if (languages.all.size > 1 || language != null) {
+                val hasTitles = shows(SearchSection.MOVIES) || shows(SearchSection.SHOWS)
+                if (hasTitles && movieResults.size + seriesResults.size > 1) {
+                    item(key = "order") { TitleOrderChips(order, vodViewModel::setTitleOrder, Modifier.padding(top = 8.dp)) }
+                }
+                if (hasTitles && (languages.all.size > 1 || language != null)) {
                     item(key = "languages") {
                         LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             item(key = "all") { ChoiceChip(language == null, { chosenLanguage = null }, stringResource(R.string.vod_all)) }
@@ -221,7 +249,7 @@ fun SearchScreen(
                 }
                 val movies = if (language == null) movieResults else movieResults.filter { languages.ofMovies[it.id] == language }
                 val shows = if (language == null) seriesResults else seriesResults.filter { languages.ofShows[it.id] == language }
-                if (movies.isNotEmpty()) {
+                if (shows(SearchSection.MOVIES) && movies.isNotEmpty()) {
                     item { SectionHeader(stringResource(R.string.nav_movies)) }
                     items(movies, key = { "m${it.id}" }) { movie ->
                         // Opens the film's page, as a category does, so Download, Favourite and
@@ -231,7 +259,7 @@ fun SearchScreen(
                         }
                     }
                 }
-                if (shows.isNotEmpty()) {
+                if (shows(SearchSection.SHOWS) && shows.isNotEmpty()) {
                     item { SectionHeader(stringResource(R.string.nav_shows)) }
                     items(shows, key = { "s${it.id}" }) { show ->
                         VodResultRow(show.displayTitle, show.posterUrl, show.year, languages.ofShows[show.id]) {
@@ -357,6 +385,14 @@ private fun IncludeHiddenToggle(checked: Boolean, onToggle: () -> Unit) {
         Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(6.dp))
         Text(stringResource(R.string.search_include_hidden), style = MaterialTheme.typography.bodyLarge)
     }
+}
+
+/** What Search finds, in the order it is shown in. */
+private enum class SearchSection(val label: Int) {
+    CHANNELS(R.string.common_channels),
+    GUIDE(R.string.guide_search_section),
+    MOVIES(R.string.nav_movies),
+    SHOWS(R.string.nav_shows),
 }
 
 /** From this width on, the header has room for "Include hidden" beside what is typed and Done. */

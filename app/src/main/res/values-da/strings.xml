@@ -465,6 +465,10 @@
     <string name="vod_large_provider_note">En stor udbyder kan tage et par minutter første gang.</string>
     <string name="vod_recommended">Anbefalet til dig</string>
     <string name="vod_recently_added">Senest tilføjet</string>
+    <string name="vod_newest">Nyheder</string>
+    <string name="vod_sort_by">Sortér efter</string>
+    <string name="vod_sort_year">År</string>
+    <string name="vod_sort_rating">Bedømmelse</string>
     <string name="vod_categories">Kategorier</string>
     <string name="vod_watch_now">Se nu</string>
     <string name="vod_resume">Genoptag</string>

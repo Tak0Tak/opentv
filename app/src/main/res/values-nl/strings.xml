@@ -465,6 +465,10 @@
     <string name="vod_large_provider_note">Bij een grote provider kan dit de eerste keer een paar minuten duren.</string>
     <string name="vod_recommended">Aanbevolen voor jou</string>
     <string name="vod_recently_added">Onlangs toegevoegd</string>
+    <string name="vod_newest">Nieuw</string>
+    <string name="vod_sort_by">Sorteren op</string>
+    <string name="vod_sort_year">Jaar</string>
+    <string name="vod_sort_rating">Beoordeling</string>
     <string name="vod_categories">Categorieën</string>
     <string name="vod_watch_now">Nu kijken</string>
     <string name="vod_resume">Hervatten</string>

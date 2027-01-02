@@ -465,6 +465,10 @@
     <string name="vod_large_provider_note">Suurella palveluntarjoajalla tämä voi kestää pari minuuttia ensimmäisellä kerralla.</string>
     <string name="vod_recommended">Suositellut sinulle</string>
     <string name="vod_recently_added">Äskettäin lisätyt</string>
+    <string name="vod_newest">Uutuudet</string>
+    <string name="vod_sort_by">Järjestä</string>
+    <string name="vod_sort_year">Vuosi</string>
+    <string name="vod_sort_rating">Arvosana</string>
     <string name="vod_categories">Kategoriat</string>
     <string name="vod_watch_now">Katso nyt</string>
     <string name="vod_resume">Jatka</string>

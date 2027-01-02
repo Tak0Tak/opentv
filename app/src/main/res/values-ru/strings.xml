@@ -473,6 +473,10 @@
     <string name="vod_large_provider_note">У крупных провайдеров первая загрузка может занять пару минут.</string>
     <string name="vod_recommended">Рекомендуем вам</string>
     <string name="vod_recently_added">Недавно добавленные</string>
+    <string name="vod_newest">Новинки</string>
+    <string name="vod_sort_by">Сортировка</string>
+    <string name="vod_sort_year">Год</string>
+    <string name="vod_sort_rating">Оценка</string>
     <string name="vod_categories">Категории</string>
     <string name="vod_watch_now">Смотреть сейчас</string>
     <string name="vod_resume">Продолжить</string>

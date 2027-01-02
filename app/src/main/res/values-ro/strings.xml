@@ -469,6 +469,10 @@
     <string name="vod_large_provider_note">Un furnizor mare poate dura câteva minute prima dată.</string>
     <string name="vod_recommended">Recomandate pentru tine</string>
     <string name="vod_recently_added">Adăugate recent</string>
+    <string name="vod_newest">Noutăți</string>
+    <string name="vod_sort_by">Sortează după</string>
+    <string name="vod_sort_year">An</string>
+    <string name="vod_sort_rating">Notă</string>
     <string name="vod_categories">Categorii</string>
     <string name="vod_watch_now">Urmărește acum</string>
     <string name="vod_resume">Reia</string>

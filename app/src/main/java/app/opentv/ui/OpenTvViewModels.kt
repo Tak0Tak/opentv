@@ -44,6 +44,7 @@ import app.opentv.data.work.SyncWorker
 import app.opentv.data.repo.GenreGroup
 import app.opentv.data.repo.MovieVariantGroup
 import app.opentv.data.repo.PersonTitle
+import app.opentv.data.repo.TitleOrder
 import app.opentv.data.repo.distinctByQuality
 import app.opentv.data.repo.isVodCategoryHidden
 import app.opentv.R
@@ -1228,6 +1229,12 @@ class EpgViewModel(app: Application) : AndroidViewModel(app) {
     fun updateAll() = graph.guideUpdates.startAll()
 }
 
+/** In place of a category: the latest that were added, whatever category they are in. */
+internal const val NEWEST_TITLES = "\u0000newest"
+
+/** How many of them. Everything there is would be tens of thousands of films with their descriptions. */
+private const val MOST_NEWEST = 500
+
 class VodViewModel(app: Application) : AndroidViewModel(app) {
     private val graph = ServiceLocator.get(app)
     private val settings = graph.settings
@@ -1522,6 +1529,7 @@ class VodViewModel(app: Application) : AndroidViewModel(app) {
         category to sourceId
     }.flatMapLatest { (category, sourceId) ->
         if (category == null) flowOf(emptyList())
+        else if (category == NEWEST_TITLES) graph.catalogRepository.recentlyAddedMovies(sourceId, MOST_NEWEST)
         else graph.catalogRepository.observeMovies(category, sourceId)
     }
         .stateIn(
@@ -1535,6 +1543,7 @@ class VodViewModel(app: Application) : AndroidViewModel(app) {
         category to sourceId
     }.flatMapLatest { (category, sourceId) ->
         if (category == null) flowOf(emptyList())
+        else if (category == NEWEST_TITLES) graph.catalogRepository.recentlyAddedSeries(sourceId, MOST_NEWEST)
         else graph.catalogRepository.observeSeries(category, sourceId)
     }
         .stateIn(
@@ -1543,6 +1552,7 @@ class VodViewModel(app: Application) : AndroidViewModel(app) {
             emptyList(),
         )
 
+    /** Also [NEWEST_TITLES] instead of a category. */
     fun selectMovieCategory(id: String?) { movieCategory.value = id }
 
     fun selectSeriesCategory(id: String?) { seriesCategory.value = id }
@@ -1830,18 +1840,18 @@ class VodViewModel(app: Application) : AndroidViewModel(app) {
     @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
     val movieResults: StateFlow<List<Movie>> =
         vodSearchInput.map { it.trim() }.debounce(200).distinctUntilChanged()
-            .combine(settings.searchIncludeHidden, ::Pair)
-            .flatMapLatest { (q, includeHidden) ->
-                if (q.length < 2) flowOf(emptyList()) else graph.catalogRepository.searchMovies(q, includeHidden)
+            .let { combine(it, settings.searchIncludeHidden, settings.titleOrder, ::Triple) }
+            .flatMapLatest { (q, includeHidden, order) ->
+                if (q.length < 2) flowOf(emptyList()) else graph.catalogRepository.searchMovies(q, includeHidden, order)
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
     val seriesResults: StateFlow<List<Series>> =
         vodSearchInput.map { it.trim() }.debounce(200).distinctUntilChanged()
-            .combine(settings.searchIncludeHidden, ::Pair)
-            .flatMapLatest { (q, includeHidden) ->
-                if (q.length < 2) flowOf(emptyList()) else graph.catalogRepository.searchSeries(q, includeHidden)
+            .let { combine(it, settings.searchIncludeHidden, settings.titleOrder, ::Triple) }
+            .flatMapLatest { (q, includeHidden, order) ->
+                if (q.length < 2) flowOf(emptyList()) else graph.catalogRepository.searchSeries(q, includeHidden, order)
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -1866,6 +1876,10 @@ class VodViewModel(app: Application) : AndroidViewModel(app) {
                 buildMap { for (s in shows) of(s.name, s.sourceId, s.categoryId, ofShows)?.let { put(s.id, it) } },
             )
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ResultLanguages())
+
+    val titleOrder = settings.titleOrder
+
+    fun setTitleOrder(order: TitleOrder) = settings.setTitleOrder(order)
 
     fun toggleMovieFavourite(movie: Movie) {
         viewModelScope.launch {

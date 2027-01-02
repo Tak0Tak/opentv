@@ -481,6 +481,10 @@
     <string name="vod_large_provider_note">قد يستغرق ذلك بضع دقائق في المرة الأولى مع مزوّد كبير.</string>
     <string name="vod_recommended">موصى به لك</string>
     <string name="vod_recently_added">أضيف مؤخرًا</string>
+    <string name="vod_newest">الجديد</string>
+    <string name="vod_sort_by">ترتيب حسب</string>
+    <string name="vod_sort_year">السنة</string>
+    <string name="vod_sort_rating">التقييم</string>
     <string name="vod_categories">الفئات</string>
     <string name="vod_watch_now">مشاهدة الآن</string>
     <string name="vod_resume">استئناف</string>

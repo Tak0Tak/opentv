@@ -465,6 +465,10 @@
     <string name="vod_large_provider_note">बड़े प्रदाता के लिए पहली बार में कुछ मिनट लग सकते हैं।</string>
     <string name="vod_recommended">आपके लिए अनुशंसित</string>
     <string name="vod_recently_added">हाल ही में जोड़े गए</string>
+    <string name="vod_newest">नए</string>
+    <string name="vod_sort_by">इसके अनुसार क्रम</string>
+    <string name="vod_sort_year">वर्ष</string>
+    <string name="vod_sort_rating">रेटिंग</string>
     <string name="vod_categories">श्रेणियां</string>
     <string name="vod_watch_now">अभी देखें</string>
     <string name="vod_resume">फिर से शुरू करें</string>

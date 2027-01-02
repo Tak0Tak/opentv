@@ -473,6 +473,10 @@
     <string name="vod_large_provider_note">U velkého poskytovatele to může poprvé trvat několik minut.</string>
     <string name="vod_recommended">Doporučené pro vás</string>
     <string name="vod_recently_added">Nedávno přidané</string>
+    <string name="vod_newest">Novinky</string>
+    <string name="vod_sort_by">Řadit podle</string>
+    <string name="vod_sort_year">Rok</string>
+    <string name="vod_sort_rating">Hodnocení</string>
     <string name="vod_categories">Kategorie</string>
     <string name="vod_watch_now">Sledovat nyní</string>
     <string name="vod_resume">Pokračovat</string>

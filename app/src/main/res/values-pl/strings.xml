@@ -473,6 +473,10 @@
     <string name="vod_large_provider_note">W przypadku dużego dostawcy może to potrwać kilka minut za pierwszym razem.</string>
     <string name="vod_recommended">Polecane dla Ciebie</string>
     <string name="vod_recently_added">Ostatnio dodane</string>
+    <string name="vod_newest">Nowości</string>
+    <string name="vod_sort_by">Sortuj według</string>
+    <string name="vod_sort_year">Rok</string>
+    <string name="vod_sort_rating">Ocena</string>
     <string name="vod_categories">Kategorie</string>
     <string name="vod_watch_now">Oglądaj teraz</string>
     <string name="vod_resume">Wznów</string>

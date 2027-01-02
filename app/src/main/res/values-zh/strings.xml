@@ -461,6 +461,10 @@
     <string name="vod_large_provider_note">若提供商内容较多，首次加载可能需要几分钟。</string>
     <string name="vod_recommended">为你推荐</string>
     <string name="vod_recently_added">最近添加</string>
+    <string name="vod_newest">新上架</string>
+    <string name="vod_sort_by">排序方式</string>
+    <string name="vod_sort_year">年份</string>
+    <string name="vod_sort_rating">评分</string>
     <string name="vod_categories">分类</string>
     <string name="vod_watch_now">立即观看</string>
     <string name="vod_resume">继续播放</string>

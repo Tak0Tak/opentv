@@ -461,6 +461,10 @@
     <string name="vod_large_provider_note">プロバイダーの規模が大きい場合、初回は数分かかることがあります。</string>
     <string name="vod_recommended">あなたへのおすすめ</string>
     <string name="vod_recently_added">最近追加</string>
+    <string name="vod_newest">新着</string>
+    <string name="vod_sort_by">並べ替え</string>
+    <string name="vod_sort_year">年</string>
+    <string name="vod_sort_rating">評価</string>
     <string name="vod_categories">カテゴリ</string>
     <string name="vod_watch_now">今すぐ視聴</string>
     <string name="vod_resume">再生を再開</string>

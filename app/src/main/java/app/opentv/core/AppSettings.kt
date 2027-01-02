@@ -11,6 +11,7 @@ import app.opentv.data.model.Channel
 import app.opentv.data.model.StreamKind
 import app.opentv.data.model.StremioAddon
 import app.opentv.data.parser.LanguageDetector
+import app.opentv.data.repo.TitleOrder
 import app.opentv.recording.NfsConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -190,6 +191,18 @@ class AppSettings private constructor(context: Context) {
      */
     private val _searchIncludeHidden = MutableStateFlow(prefs.getBoolean(KEY_SEARCH_INCLUDE_HIDDEN, false))
     val searchIncludeHidden: StateFlow<Boolean> = _searchIncludeHidden.asStateFlow()
+
+    private val _titleOrder = MutableStateFlow(
+        TitleOrder.entries.firstOrNull { it.name == prefs.getString(KEY_TITLE_ORDER, null) } ?: TitleOrder.ADDED,
+    )
+
+    /** What films and shows are sorted by, in a category and in Search. */
+    val titleOrder: StateFlow<TitleOrder> = _titleOrder.asStateFlow()
+
+    fun setTitleOrder(order: TitleOrder) {
+        prefs.edit().putString(KEY_TITLE_ORDER, order.name).apply()
+        _titleOrder.value = order
+    }
 
     enum class LiveClock { OFF, TOP_LEFT, TOP_RIGHT }
 
@@ -1590,6 +1603,7 @@ class AppSettings private constructor(context: Context) {
         private const val KEY_CHANNEL_LAYOUT = "channel_layout"
         private const val KEY_PLAYLIST_MODE = "playlist_mode"
         private const val KEY_SUBTITLES = "subtitles_enabled"
+        private const val KEY_TITLE_ORDER = "title_order"
         private const val KEY_LIVE_CLOCK = "live_clock"
         private const val KEY_STATS_OVERLAY = "stats_overlay_enabled"
         private const val KEY_SYSTEM_KEYBOARD = "system_keyboard"

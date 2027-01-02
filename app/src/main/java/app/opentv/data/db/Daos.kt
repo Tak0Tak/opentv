@@ -41,7 +41,15 @@ private const val UPSERT_CHUNK = 500
 
 /** Search candidates carry no posters, plots, stream URLs or guide metadata. */
 data class ChannelSearchCandidate(val id: Long, val sourceId: Long, val categoryId: String?, val name: String, val displayName: String)
-data class TitleSearchCandidate(val id: Long, val sourceId: Long, val categoryId: String?, val name: String)
+data class TitleSearchCandidate(
+    val id: Long,
+    val sourceId: Long,
+    val categoryId: String?,
+    val name: String,
+    val addedMillis: Long,
+    val year: Int?,
+    val rating: Double?,
+)
 
 /*
  * Rows belonging to a provider the user has switched off, or whose channels / movies / series they
@@ -1188,15 +1196,16 @@ interface MovieDao {
     @Query("SELECT * FROM movies WHERE name LIKE '%' || :query || '%' AND $MOVIES_ON ORDER BY name LIMIT :limit")
     fun search(query: String, limit: Int = 200): Flow<List<Movie>>
 
-    /** Accent-blind search's loose first pass — see [ChannelDao.searchLoose]. */
+    /** Accent-blind search's loose first pass — see [ChannelDao.searchLoose]. [order] is a [app.opentv.data.repo.TitleOrder]: the limit has to leave out the right ones. */
     @Query(
         """
-        SELECT id, sourceId, categoryId, name FROM movies WHERE name LIKE '%' || :pattern || '%' AND $MOVIES_OPEN
-        ORDER BY (name LIKE '%' || :typed || '%') DESC, name, id
+        SELECT id, sourceId, categoryId, name, addedMillis, year, rating FROM movies WHERE name LIKE '%' || :pattern || '%' AND $MOVIES_OPEN
+        ORDER BY (name LIKE '%' || :typed || '%') DESC,
+                 CASE :order WHEN 'NAME' THEN NULL WHEN 'RATING' THEN rating ELSE addedMillis END DESC, name, id
         LIMIT :limit
         """
     )
-    fun searchLoose(pattern: String, typed: String, closed: String, limit: Int): Flow<List<TitleSearchCandidate>>
+    fun searchLoose(pattern: String, typed: String, closed: String, order: String, limit: Int): Flow<List<TitleSearchCandidate>>
 
     /** Newest-first, for the "Recently Added" home row. Reactive so it fills in as VOD sync lands. */
     @Query(
@@ -1424,15 +1433,16 @@ interface SeriesDao {
     @Query("SELECT * FROM series WHERE name LIKE '%' || :query || '%' AND $SERIES_ON ORDER BY name LIMIT :limit")
     fun search(query: String, limit: Int = 200): Flow<List<Series>>
 
-    /** Accent-blind search's loose first pass — see [ChannelDao.searchLoose]. */
+    /** Accent-blind search's loose first pass — see [ChannelDao.searchLoose]. [order] is a [app.opentv.data.repo.TitleOrder]: the limit has to leave out the right ones. */
     @Query(
         """
-        SELECT id, sourceId, categoryId, name FROM series WHERE name LIKE '%' || :pattern || '%' AND $SERIES_OPEN
-        ORDER BY (name LIKE '%' || :typed || '%') DESC, name, id
+        SELECT id, sourceId, categoryId, name, addedMillis, year, rating FROM series WHERE name LIKE '%' || :pattern || '%' AND $SERIES_OPEN
+        ORDER BY (name LIKE '%' || :typed || '%') DESC,
+                 CASE :order WHEN 'NAME' THEN NULL WHEN 'RATING' THEN rating ELSE addedMillis END DESC, name, id
         LIMIT :limit
         """
     )
-    fun searchLoose(pattern: String, typed: String, closed: String, limit: Int): Flow<List<TitleSearchCandidate>>
+    fun searchLoose(pattern: String, typed: String, closed: String, order: String, limit: Int): Flow<List<TitleSearchCandidate>>
 
     /** Newest-first, for the "Recently Added" home row. Reactive so it fills in as VOD sync lands. */
     @Query(

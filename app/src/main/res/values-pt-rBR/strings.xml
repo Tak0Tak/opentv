@@ -780,6 +780,10 @@
     <string name="vod_large_provider_note">Provedores com muito conteúdo podem levar alguns minutos no primeiro carregamento.</string>
     <string name="vod_recommended">Recomendados para você</string>
     <string name="vod_recently_added">Adicionados recentemente</string>
+    <string name="vod_newest">Novidades</string>
+    <string name="vod_sort_by">Ordenar por</string>
+    <string name="vod_sort_year">Ano</string>
+    <string name="vod_sort_rating">Avaliação</string>
     <string name="vod_categories">Categorias</string>
     <string name="vod_watch_now">Assistir agora</string>
     <string name="vod_resume">Continuar</string>
