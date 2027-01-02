@@ -7,8 +7,13 @@ package app.opentv.data.remote
 
 import android.util.Log
 import app.opentv.core.AppSettings
+import app.opentv.core.SearchFold
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
@@ -18,6 +23,8 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.IOException
+import java.util.Locale
 
 /**
  * The metadata TMDB can supply to fill gaps a provider left blank. Every field is nullable — TMDB
@@ -86,6 +93,63 @@ class TmdbClient(
         builder.addQueryParameter("api_key", key)
         val o = get(builder.build())?.jsonObject ?: return null
         return o["imdb_id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("tt") }
+    }
+
+    /** When a title came out, and what TMDB's viewers make of it. */
+    data class Release(val year: Int, val rating: Double?)
+
+    /**
+     * The release of a title, by its number ([tmdbId]) or its bare name. It takes one request, as the search says it already.
+     * Null when TMDB knows no title of that name: a wrong year is worse than none. Throws when it can't be asked.
+     */
+    @Throws(IOException::class)
+    fun release(isMovie: Boolean, title: String, tmdbId: String?): Release? {
+        val kind = if (isMovie) "movie" else "tv"
+        if (!tmdbId.isNullOrBlank() && tmdbId != "0") {
+            ask(TMDB_BASE.newBuilder().addPathSegment(kind).addPathSegment(tmdbId))?.let(::releaseOf)?.let { return it }
+        }
+        val wanted = SearchFold.plain(title)
+        if (wanted.isEmpty()) return null
+        val found = ask(
+            TMDB_BASE.newBuilder().addPathSegment("search").addPathSegment(kind)
+                .addQueryParameter("query", title)
+                .addQueryParameter("include_adult", "false"),
+        )?.get("results") as? JsonArray ?: return null
+        val dated = found.filterIsInstance<JsonObject>().mapNotNull { row ->
+            releaseOf(row)?.let { release ->
+                val names = listOf("title", "original_title", "name", "original_name")
+                    .mapNotNull { (row[it] as? JsonPrimitive)?.contentOrNull }.map(SearchFold::plain).filter { it.isNotEmpty() }
+                names to release
+            }
+        }
+        // By its name, or else by how that begins: a provider leaves a subtitle out, or adds one.
+        return (
+            dated.firstOrNull { (names, _) -> wanted in names }
+                ?: dated.firstOrNull { (names, _) ->
+                    names.any { minOf(it.length, wanted.length) >= LEAST_ALIKE && (it.startsWith(wanted) || wanted.startsWith(it)) }
+                }
+            )?.second
+    }
+
+    private fun releaseOf(title: JsonObject): Release? {
+        val date = listOf("release_date", "first_air_date").firstNotNullOfOrNull { (title[it] as? JsonPrimitive)?.contentOrNull }
+        val year = date?.take(4)?.toIntOrNull()?.takeIf { it > 0 } ?: return null
+        return Release(year, (title["vote_average"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it > 0.0 })
+    }
+
+    /** What TMDB answers, in the viewer's language. Null when it has no such thing. */
+    private fun ask(address: HttpUrl.Builder): JsonObject? {
+        val url = address.addQueryParameter("api_key", settings.tmdbApiKey.value.trim())
+            .addQueryParameter("language", Locale.getDefault().language).build()
+        return http.newCall(Request.Builder().url(url).header("User-Agent", "OpenTV").build()).execute().use { response ->
+            if (response.code == 404) return null
+            if (!response.isSuccessful) throw IOException("TMDB answered ${response.code}")
+            try {
+                json.parseToJsonElement(response.body?.string().orEmpty()) as? JsonObject
+            } catch (e: SerializationException) {
+                throw IOException("TMDB's answer can't be read", e)
+            }
+        }
     }
 
     private fun lookup(isMovie: Boolean, title: String, year: Int?, tmdbId: String?): TmdbMeta? {
@@ -182,5 +246,8 @@ class TmdbClient(
         const val IMG_POSTER = "https://image.tmdb.org/t/p/w500"
         const val IMG_BACKDROP = "https://image.tmdb.org/t/p/w1280"
         const val TOP_CAST = 12
+
+        /** How many letters two names have to begin alike with to be taken for one title. */
+        const val LEAST_ALIKE = 6
     }
 }

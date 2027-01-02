@@ -195,6 +195,13 @@ class CatalogRepository(
     /** TMDB back-fill for VOD detail pages, gated on a user-supplied key. See [TmdbClient]. */
     private val tmdb = TmdbClient(http, settings)
 
+    private val missingYears = MissingYears(tmdb, movieDao, seriesDao)
+
+    /** Looks up when the [movies] came out of which the provider doesn't say it. Needs the viewer's TMDB key. */
+    suspend fun findMovieYears(movies: List<Movie>) = missingYears.ofMovies(movies)
+
+    suspend fun findSeriesYears(series: List<Series>) = missingYears.ofSeries(series)
+
     sealed interface SyncResult {
         data class Success(
             val channelCount: Int,
@@ -1032,7 +1039,7 @@ class CatalogRepository(
         //    filled). This is the "match Plex" back-fill for posters, backdrops, synopsis and cast.
         if (tmdb.isConfigured() && (result.backdropUrl == null || result.plot == null || result.cast == null)) {
             val meta = runCatching {
-                tmdb.movieMeta(VodTitleCleaner.clean(result.name), result.year, result.tmdbId)
+                tmdb.movieMeta(VodTitleCleaner.bareTitle(result.name), result.year, result.tmdbId)
             }.getOrNull()
             if (meta != null) {
                 result = result.copy(
@@ -1078,7 +1085,7 @@ class CatalogRepository(
         // 2) TMDB fallback for anything still missing (see [movieDetail]); TMDB has no director for TV.
         if (tmdb.isConfigured() && (result.backdropUrl == null || result.plot == null || result.cast == null)) {
             val meta = runCatching {
-                tmdb.seriesMeta(VodTitleCleaner.clean(result.name), result.year, result.tmdbId)
+                tmdb.seriesMeta(VodTitleCleaner.bareTitle(result.name), result.year, result.tmdbId)
             }.getOrNull()
             if (meta != null) {
                 result = result.copy(

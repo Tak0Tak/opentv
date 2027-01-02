@@ -671,6 +671,9 @@ data class CategoryName(val id: String, val name: String)
 /** Just enough of a channel, movie or show to work out its language. */
 data class LanguageRow(val id: Long, val sourceId: Long, val categoryId: String?, val name: String)
 
+/** The year and rating that were looked up for the copies of a title. */
+data class FoundRelease(val ids: List<Long>, val year: Int, val rating: Double?)
+
 /** Projection for [MovieDao.names]. */
 data class MovieName(val id: Long, val name: String, val year: Int?, val imdbId: String?, val tmdbId: String?)
 
@@ -1316,6 +1319,14 @@ interface MovieDao {
     @Query("SELECT * FROM movies WHERE streamUrl = :url LIMIT 1")
     suspend fun byStreamUrl(url: String): Movie?
 
+    /** What was found out about a title that its provider gives no year for. */
+    @Query("UPDATE movies SET year = :year, rating = COALESCE(NULLIF(rating, 0), :rating) WHERE id IN (:ids) AND COALESCE(year, 0) <= 0")
+    suspend fun setRelease(ids: List<Long>, year: Int, rating: Double?)
+
+    /** All at once, so that the lists on screen are drawn anew once and not for each title. */
+    @Transaction
+    suspend fun setReleases(found: List<FoundRelease>) = found.forEach { setRelease(it.ids, it.year, it.rating) }
+
     @Query("UPDATE movies SET favourite = :favourite WHERE id = :id")
     suspend fun setFavourite(id: Long, favourite: Boolean)
 
@@ -1524,6 +1535,14 @@ interface SeriesDao {
 
     @Query("SELECT * FROM series WHERE seriesId IN (:seriesIds)")
     suspend fun byProviderIds(seriesIds: List<String>): List<Series>
+
+    /** What was found out about a title that its provider gives no year for. */
+    @Query("UPDATE series SET year = :year, rating = COALESCE(NULLIF(rating, 0), :rating) WHERE id IN (:ids) AND COALESCE(year, 0) <= 0")
+    suspend fun setRelease(ids: List<Long>, year: Int, rating: Double?)
+
+    /** All at once, so that the lists on screen are drawn anew once and not for each title. */
+    @Transaction
+    suspend fun setReleases(found: List<FoundRelease>) = found.forEach { setRelease(it.ids, it.year, it.rating) }
 
     @Query("UPDATE series SET favourite = :favourite WHERE id = :id")
     suspend fun setFavourite(id: Long, favourite: Boolean)

@@ -47,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -557,19 +558,26 @@ private fun HistoryPosterRow(
 
 // ---- Whole-category browse grids ---------------------------------------------------------------
 
-/** What [posters] are sorted by, and below it the posters. */
+/** What the [titles] are sorted by, and below it their [posters]. */
 @Composable
-private fun TitleGrid(order: TitleOrder, onOrder: (TitleOrder) -> Unit, posters: LazyGridScope.() -> Unit) {
+private fun TitleGrid(titles: List<Any>, order: TitleOrder, onOrder: (TitleOrder) -> Unit, posters: LazyGridScope.() -> Unit) {
+    // Sorted anew, it starts at the top again, and not where the poster has gone that was there.
+    val state = key(order) { rememberLazyGridState() }
+    var onPoster by remember { mutableStateOf(false) }
+    // Nor does it follow that poster down while years are looked up, unless the viewer is among them already.
+    DisposableEffect(state, titles) {
+        if (!onPoster && state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) state.requestScrollToItem(0)
+        onDispose { }
+    }
     Column(Modifier.fillMaxSize()) {
         TitleOrderChips(order, onOrder, Modifier.fillMaxWidth(), PaddingValues(horizontal = 16.dp, vertical = 4.dp))
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 140.dp),
-            // Sorted anew, it starts at the top again, and not where the poster has gone that was there.
-            state = key(order) { rememberLazyGridState() },
+            state = state,
             contentPadding = PaddingValues(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.weight(1f).fillMaxWidth().onFocusChanged { onPoster = it.hasFocus },
             content = posters,
         )
     }
@@ -581,7 +589,7 @@ private fun MovieCategoryGrid(movies: List<Movie>, viewModel: VodViewModel, onOp
     if (movies.isEmpty()) { LoadingVod(stringResource(R.string.vod_loading_movies)); return }
     val order by viewModel.titleOrder.collectAsState()
     val groups = remember(movies, order) { viewModel.collapseVariants(movies.moviesInOrder(order)) }
-    TitleGrid(order, viewModel::setTitleOrder) {
+    TitleGrid(groups, order, viewModel::setTitleOrder) {
         gridItems(groups, key = { it.primary.id }) { group ->
             val quality = group.variants.firstOrNull()?.qualityLabel?.takeIf { it.isNotBlank() }
             val badge = quality
@@ -608,7 +616,7 @@ private fun SeriesCategoryGrid(series: List<Series>, viewModel: VodViewModel, on
     if (series.isEmpty()) { LoadingVod(stringResource(R.string.vod_loading_shows)); return }
     val order by viewModel.titleOrder.collectAsState()
     val sorted = remember(series, order) { series.seriesInOrder(order) }
-    TitleGrid(order, viewModel::setTitleOrder) {
+    TitleGrid(sorted, order, viewModel::setTitleOrder) {
         gridItems(sorted, key = { it.id }) { item ->
             PosterCard(
                 title = item.displayTitle,

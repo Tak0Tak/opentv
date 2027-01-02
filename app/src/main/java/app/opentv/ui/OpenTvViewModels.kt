@@ -47,6 +47,7 @@ import app.opentv.data.repo.PersonTitle
 import app.opentv.data.repo.TitleOrder
 import app.opentv.data.repo.distinctByQuality
 import app.opentv.data.repo.isVodCategoryHidden
+import app.opentv.data.repo.meanwhile
 import app.opentv.R
 import app.opentv.ui.channels.GuideLoadWindow
 import app.opentv.ui.vod.CarryOn
@@ -1528,9 +1529,11 @@ class VodViewModel(app: Application) : AndroidViewModel(app) {
     val movies: StateFlow<List<Movie>> = combine(movieCategory, selectedVodSource) { category, sourceId ->
         category to sourceId
     }.flatMapLatest { (category, sourceId) ->
-        if (category == null) flowOf(emptyList())
-        else if (category == NEWEST_TITLES) graph.catalogRepository.recentlyAddedMovies(sourceId, MOST_NEWEST)
-        else graph.catalogRepository.observeMovies(category, sourceId)
+        when (category) {
+            null -> flowOf(emptyList())
+            NEWEST_TITLES -> graph.catalogRepository.recentlyAddedMovies(sourceId, MOST_NEWEST)
+            else -> graph.catalogRepository.observeMovies(category, sourceId)
+        }.meanwhile(graph.catalogRepository::findMovieYears)
     }
         .stateIn(
             viewModelScope,
@@ -1542,9 +1545,11 @@ class VodViewModel(app: Application) : AndroidViewModel(app) {
     val series: StateFlow<List<Series>> = combine(seriesCategory, selectedVodSource) { category, sourceId ->
         category to sourceId
     }.flatMapLatest { (category, sourceId) ->
-        if (category == null) flowOf(emptyList())
-        else if (category == NEWEST_TITLES) graph.catalogRepository.recentlyAddedSeries(sourceId, MOST_NEWEST)
-        else graph.catalogRepository.observeSeries(category, sourceId)
+        when (category) {
+            null -> flowOf(emptyList())
+            NEWEST_TITLES -> graph.catalogRepository.recentlyAddedSeries(sourceId, MOST_NEWEST)
+            else -> graph.catalogRepository.observeSeries(category, sourceId)
+        }.meanwhile(graph.catalogRepository::findSeriesYears)
     }
         .stateIn(
             viewModelScope,
@@ -1842,7 +1847,8 @@ class VodViewModel(app: Application) : AndroidViewModel(app) {
         vodSearchInput.map { it.trim() }.debounce(200).distinctUntilChanged()
             .let { combine(it, settings.searchIncludeHidden, settings.titleOrder, ::Triple) }
             .flatMapLatest { (q, includeHidden, order) ->
-                if (q.length < 2) flowOf(emptyList()) else graph.catalogRepository.searchMovies(q, includeHidden, order)
+                if (q.length < 2) flowOf(emptyList())
+                else graph.catalogRepository.searchMovies(q, includeHidden, order).meanwhile(graph.catalogRepository::findMovieYears)
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -1851,7 +1857,8 @@ class VodViewModel(app: Application) : AndroidViewModel(app) {
         vodSearchInput.map { it.trim() }.debounce(200).distinctUntilChanged()
             .let { combine(it, settings.searchIncludeHidden, settings.titleOrder, ::Triple) }
             .flatMapLatest { (q, includeHidden, order) ->
-                if (q.length < 2) flowOf(emptyList()) else graph.catalogRepository.searchSeries(q, includeHidden, order)
+                if (q.length < 2) flowOf(emptyList())
+                else graph.catalogRepository.searchSeries(q, includeHidden, order).meanwhile(graph.catalogRepository::findSeriesYears)
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

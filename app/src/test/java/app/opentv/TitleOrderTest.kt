@@ -42,6 +42,12 @@ class TitleOrderTest {
     }
 
     @Test
+    fun `a name is sorted without the country in front of it`() {
+        val titles = listOf(Title("FR┃ Barge"), Title("EN┃ Zoo"), Title("FR - Abri"))
+        assertThat(titles.by(TitleOrder.NAME)).containsExactly("FR - Abri", "FR┃ Barge", "EN┃ Zoo").inOrder()
+    }
+
+    @Test
     fun `of one year the newest comes first`() {
         val titles = listOf(Title("a", added = 1, year = 2020), Title("b", added = 5, year = 2020))
         assertThat(titles.by(TitleOrder.YEAR)).containsExactly("b", "a").inOrder()

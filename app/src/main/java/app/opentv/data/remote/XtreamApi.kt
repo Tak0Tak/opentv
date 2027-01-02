@@ -178,7 +178,7 @@ class XtreamApi(
                 categoryId = obj["category_id"].asStringOrNull,
                 posterUrl = obj["stream_icon"].asStringOrNull?.takeIf { it.isNotBlank() },
                 rating = obj["rating"].asDoubleOrNull,
-                year = obj["year"].asIntOrNull,
+                year = obj.releaseYear("release_date", "releasedate", "releaseDate"),
                 plot = obj["plot"].asStringOrNull,
                 durationSeconds = obj["duration_secs"].asIntOrNull,
                 containerExtension = extension,
@@ -212,7 +212,7 @@ class XtreamApi(
                 categoryId = obj["category_id"].asStringOrNull,
                 posterUrl = obj["cover"].asStringOrNull?.takeIf { it.isNotBlank() },
                 rating = obj["rating"].asDoubleOrNull,
-                year = obj["year"].asIntOrNull ?: obj["releaseDate"].asStringOrNull?.take(4)?.toIntOrNull(),
+                year = obj.releaseYear("releaseDate", "release_date", "releasedate"),
                 plot = obj["plot"].asStringOrNull,
                 addedMillis = obj["last_modified"].asLongOrNull?.times(1000) ?: 0L,
                 // get_series carries most of this inline on the majority of panels; anything
@@ -809,6 +809,10 @@ private val JsonElement?.firstStringOrNull: String?
  * given fallback keys (e.g. `movie_image`, `cover_big`) as plain strings. Keeps the array handling
  * in one place so [movies], [series], [movieInfo] and [seriesInfo] stay consistent.
  */
+private fun JsonObject.releaseYear(vararg dateKeys: String): Int? =
+    this["year"].asIntOrNull?.takeIf { it > 0 }
+        ?: dateKeys.firstNotNullOfOrNull { key -> this[key].asStringOrNull?.take(4)?.toIntOrNull()?.takeIf { it > 0 } }
+
 private fun JsonObject.asBackdropUrl(vararg fallbackKeys: String): String? {
     this["backdrop_path"].firstStringOrNull?.let { return it }
     this["backdrop"].firstStringOrNull?.let { return it }

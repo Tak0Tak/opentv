@@ -114,6 +114,17 @@ object VodTitleCleaner {
     }
 
     /**
+     * The title alone, to sort by or to look up elsewhere: also without a prefix that ends in a drawn bar
+     * (`FR┃ Dune`), and without what follows in brackets (`Dune (2021) [VOSTFR]`).
+     */
+    fun bareTitle(raw: String): String {
+        val title = clean(ChannelNameNormalizer.plainBars(raw))
+        return TRAILING_BRACKETS.replace(title, "").ifBlank { title }
+    }
+
+    private val TRAILING_BRACKETS = ReusedRegex("""(?:\s*(?:\([^()]*\)|\[[^\[\]]*]))+\s*$""")
+
+    /**
      * Peels recognised tag segments off the FRONT only, one at a time, until the leading segment is
      * real title. Bracketed tags (`[US]`) are delimited by their brackets; bare tags (`EN`, `4K`)
      * must be followed by a separator. A generic (non-listed) two–three-letter capital code is only

@@ -48,8 +48,8 @@ internal fun <T> List<T>.inTitleOrder(
             .map { it.first }
     }
     TitleOrder.RATING -> sortedWith(compareByDescending<T> { rating(it) ?: 0.0 }.thenByDescending(added))
-    // As it is shown, without the `FR - ` in front.
-    TitleOrder.NAME -> map { it to SearchFold.fold(VodTitleCleaner.clean(name(it))) }.sortedBy { it.second }.map { it.first }
+    // Without the `FR - ` or `FR┃ ` in front.
+    TitleOrder.NAME -> map { it to SearchFold.fold(VodTitleCleaner.bareTitle(name(it))) }.sortedBy { it.second }.map { it.first }
 }
 
 internal fun List<Movie>.moviesInOrder(order: TitleOrder) =

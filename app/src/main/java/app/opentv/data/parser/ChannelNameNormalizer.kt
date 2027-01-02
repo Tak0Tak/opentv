@@ -99,6 +99,11 @@ object ChannelNameNormalizer {
     /** What providers draw a `|` with to make it stand out: `FR┃ TF1`, `FR▎ TF1`, `FR❙ TF1`, `FR｜TF1`. */
     private const val BARS = """\u00A6\u01C0\u2016\u23D0\u2502\u2503\u2551\u2588-\u2590\u2758-\u275A\uFF5C"""
 
+    private val DRAWN_BAR = ReusedRegex("[$BARS]")
+
+    /** [raw] with a plain `|` for every bar that is drawn. */
+    fun plainBars(raw: String): String = DRAWN_BAR.replace(raw, "|")
+
     /** `4ᴋ`: the K is a small capital, or a Cyrillic or Greek letter that looks like one. */
     private val ODD_K = ReusedRegex("""(?<![\p{L}\p{Nd}])([48])[ᴋкКκΚ](?![\p{L}\p{Nd}])""")
 
