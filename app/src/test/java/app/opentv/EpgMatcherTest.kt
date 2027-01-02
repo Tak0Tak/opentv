@@ -401,6 +401,40 @@ class EpgMatcherTest {
     }
 
     @Test
+    fun `an accent more or less is the same channel`() {
+        for ((provider, guide) in listOf(
+            "FR┃ L'EQUIPE HD" to "L'Équipe",
+            "FR┃ L'ÉQUIPE" to "L'Equipe",
+            "FR┃ RMC DECOUVERTE" to "RMC Découverte HD",
+            "FR┃ CHERIE 25" to "Chérie 25",
+            "FR┃ CINE+ EMOTION" to "Ciné+ Émotion",
+            "FR┃ TF1 SERIES FILMS" to "TF1 Se\u0301ries Films",
+        )) {
+            assertWithMessage("$provider - $guide").that(index("x.fr" to guide).find(provider)).isEqualTo("x.fr")
+        }
+        // Another country's, one with a plus, and more than an accent.
+        assertThat(index("x.ca" to "Télé").find("FR┃ TELE")).isNull()
+        assertThat(index("x.fr" to "Ciné+").find("FR┃ CINE")).isNull()
+        assertThat(index("x.fr" to "L'Équipe Live").find("FR┃ L'EQUIPE")).isNull()
+        // As it is written goes first.
+        assertThat(index("a.fr" to "Téva", "b.fr" to "Teva").find("FR┃ TEVA")).isEqualTo("b.fr")
+        assertThat(index("a.fr" to "Téva", "b.fr" to "Tévà").find("FR┃ TEVA")).isNull()
+    }
+
+    @Test
+    fun `Sport and Sports are one in the same country`() {
+        assertThat(index("bein1.fr" to "beIN SPORTS 1").find("FR┃ BEIN SPORT 1 FHD")).isEqualTo("bein1.fr")
+        assertThat(index("bein1" to "beIN SPORTS 1").find("BEIN SPORT 1")).isEqualTo("bein1")
+        assertThat(index("bein1.fr" to "beIN SPORT 1").find("FR┃ BEIN SPORTS 1")).isEqualTo("bein1.fr")
+        assertThat(index("bein1.fr" to "beIN SPORTS 1", "bein1.qa" to "beIN SPORTS 1").find("FR┃ BEIN SPORT 1")).isEqualTo("bein1.fr")
+        assertThat(index("bein1.fr" to "beIN SPORTS 1").find("AR┃ BEIN SPORT 1")).isNull()
+        assertThat(index("bein1.fr" to "beIN SPORTS 1").find("FR┃ BEIN SPORT 2")).isNull()
+        assertThat(index("sky1.uk" to "Sky Sports 1").find("UK┃ SKY SPORT 1")).isEqualTo("sky1.uk")
+        assertThat(index("sky1.uk" to "Sky Sports 1").find("DE┃ SKY SPORT 1")).isNull()
+        assertThat(index("sky1" to "Sky Sports 1").find("DE┃ SKY SPORT 1")).isNull()
+    }
+
+    @Test
     fun `two countries' channels stay two, whatever the quality`() {
         // The country stands in the name or, more often, in the id.
         for (idx in listOf(

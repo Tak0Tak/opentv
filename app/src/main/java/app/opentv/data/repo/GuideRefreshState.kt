@@ -60,7 +60,7 @@ internal class GuideMatchSnapshot(
             if (bytes != null) digest.update(bytes)
         }
         // Another version of the app may have other rules, so each matches anew once.
-        field("${BuildConfig.VERSION_CODE}:$merged")
+        field("${BuildConfig.VERSION_NAME}:$merged")
         for (feed in feeds) {
             field("${feed.id}:${feed.enabled}:${feed.builtIn}:${feed.url == null}:${feed.providerSourceId}:${feed.providerSourceId in homes}")
         }
