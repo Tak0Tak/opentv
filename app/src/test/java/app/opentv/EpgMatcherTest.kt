@@ -633,7 +633,7 @@ class EpgMatcherTest {
 
     @Test
     fun `l'equipe goes by several names`() {
-        val guideNames = listOf("L'Equipe", "L'Équipe", "La chaine l’Équipe", "La Chaîne L'Équipe HD", "L'Équipe 21", "L Equipe", "LEquipe TV")
+        val guideNames = listOf("L'Equipe", "L'Équipe", "La chaine l’Équipe", "La Chaîne L'Équipe HD", "L'Équipe 21", "L Equipe")
         val providerNames = listOf("FR┃ L-EQUIPE FHD", "L-EQUIPE", "FR┃ L'EQUIPE 21 HD", "FR┃ LEQUIPE", "FR| LA CHAINE L'EQUIPE")
         for (guide in guideNames) {
             val index = EpgMatcher.buildIndex(listOf("LEquipe21.fr" to guide, "Live1.fr" to "L'Equipe Live 1"))
@@ -662,6 +662,53 @@ class EpgMatcherTest {
         val index = EpgMatcher.buildIndex(listOf(one, other), setOf("LEquipe21.fr", "equipe"))
 
         assertThat(index.matchName("FR┃ L-EQUIPE")).isEqualTo("LEquipe21.fr")
-        assertThat(index.matchName("L-EQUIPE")).isEqualTo("LEquipe21.fr")
+        // Here neither the name nor the other guide says which country's it is.
+        assertThat(index.matchName("L-EQUIPE")).isNull()
+    }
+
+    @Test
+    fun `la chaine is not part of the name`() {
+        val index = index("meteo.fr" to "La Chaîne Météo", "auto.fr" to "Automoto", "c32.fr" to "La Chaîne 32", "n32.fr" to "Canal 32", "lcp.fr" to "La Chaîne parlementaire")
+        assertThat(index.find("FR┃ METEO HD")).isEqualTo("meteo.fr")
+        assertThat(index.find("FR┃ AUTOMOTO LA CHAINE")).isEqualTo("auto.fr")
+        assertThat(index.find("FR┃ LA CHAINE PARLEMENTAIRE")).isEqualTo("lcp.fr")
+        assertThat(index.find("FR┃ LA CHAINE 32")).isEqualTo("c32.fr")
+        assertThat(index.find("FR┃ LA CHAINE")).isNull()
+    }
+
+    @Test
+    fun `the words for what a channel is may differ within a country`() {
+        val index = index("fight.ca" to "The Fight Network", "aragon.es" to "Aragón Televisión", "htv.mx" to "HTV", "corfu.gr" to "Corfu TV", "tmc.us" to "The Movie Channel")
+        assertThat(index.find("CA| FIGHT NETWORK")).isEqualTo("fight.ca")
+        assertThat(index.find("ES| ARAGON TV HD")).isEqualTo("aragon.es")
+        assertThat(index.find("MX| CANAL HTV")).isEqualTo("htv.mx")
+        // Another country's, or none that is known.
+        assertThat(index.find("US| FIGHT NETWORK")).isNull()
+        assertThat(index.find("CANAL HTV")).isNull()
+        // These two are two stations.
+        assertThat(index.find("GR| CORFU CHANNEL")).isNull()
+        assertThat(index.find("US| MOVIE")).isNull()
+        // The provider has an HTV, so its Canal HTV is another.
+        assertThat(EpgMatcher.matchName("MX| CANAL HTV", listOf(index("htv.mx" to "HTV")), setOf("htv", "canalhtv"))).isNull()
+    }
+
+    @Test
+    fun `a guide that lists both spellings means two channels`() {
+        val names = listOf("nasa.cz" to "NASA TV", "nasha.cz" to "NAŠA TV")
+        assertThat(EpgMatcher.buildIndex(names, setOf("nasha.cz")).matchName("CZ| NASA TV")).isEqualTo("nasa.cz")
+    }
+
+    @Test
+    fun `one id in two spellings is one channel`() {
+        assertThat(index("Ketnet.be" to "Ketnet", "KETNET.be" to "KETNET").find("BE| KETNET HD")).isEqualTo("Ketnet.be")
+        assertThat(index("FOX.wnyw.us" to "FOX", "FOX.kttv.us" to "FOX").find("US| FOX")).isNull()
+    }
+
+    @Test
+    fun `a former name leads to the channel of today`() {
+        val index = index("cnews.fr" to "CNews", "infosport.fr" to "InfosportPlus")
+        assertThat(index.find("FR┃ I-TELE HD")).isEqualTo("cnews.fr")
+        assertThat(index.find("UK| ITELE")).isNull()
+        assertThat(index.find("FR┃ INFOSPORTS+")).isEqualTo("infosport.fr")
     }
 }

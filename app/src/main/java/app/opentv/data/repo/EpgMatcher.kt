@@ -72,8 +72,11 @@ import kotlin.math.abs
  * `L'EQUIPE` is `L'Équipe`, and `BEIN SPORT 1` is `beIN SPORTS 1`. That is looked at last, when no guide has the
  * name as it is written, and then only the whole name counts ([respelled]). With the s it takes the same
  * country on both sides, as `Sky Sport 1` and `Sky Sports 1` are two countries' channels.
- * The same look settles the few channels that go by several names ([L_EQUIPE]). It is also taken where
- * the name as it is written only leads to a guide channel without programmes.
+ * `La chaîne L'Équipe` is the same, too, and so is a channel's former name ([FORMER_NAMES]). Last of all,
+ * and only within one country, `The Fight Network` is `Fight Network`, and `Aragón TV` is `Aragón Televisión` ([core]).
+ *
+ * These are also looked at where the name as it is written only leads to a guide channel without programmes.
+ * But a guide that lists both means two channels (`NASA TV` and `NAŠA TV`).
  *
  * ## Why the index is sorted
  *
@@ -86,6 +89,8 @@ import kotlin.math.abs
  */
 object EpgMatcher {
 
+    internal enum class Kind { TV, CHANNEL }
+
     /** What is compared of a name. */
     internal class Name(
         val key: String,
@@ -97,6 +102,8 @@ object EpgMatcher {
         val country: String? = null,
         /** Whether this is a respelled name that had `Sports` in it. */
         val plural: Boolean = false,
+        /** What was left out of it: see [core]. */
+        val kind: Kind? = null,
     ) {
         /** Whether nothing that the keys leave out speaks against the two being one channel. */
         fun agreesWith(other: Name): Boolean = signs != null && signs == other.signs &&
@@ -111,12 +118,14 @@ object EpgMatcher {
         val latinPart: Name?,
         val quality: Int,
         val filled: Boolean,
+        val core: Name? = null,
     )
 
     /** A channel of the guide, once for all the qualities that the guide has it in. */
     internal class Listing(val name: Name) {
         /** By quality rank. Null where two have the same one: it could be either. */
         private val ids = HashMap<Int, String?>(2)
+        private val allIds = ArrayList<String>(1)
 
         /** Whether it has programmes. */
         var filled = false
@@ -127,8 +136,15 @@ object EpgMatcher {
             if (this.filled && !filled) return
             if (filled && !this.filled) ids.clear()
             this.filled = filled
+            allIds += epgId
+            // `Ketnet.be` and `KETNET.be` are one, from two sources that the guide was made of.
+            if (quality in ids && ids[quality]?.let { plainId(it) == plainId(epgId) } == true) return
             ids[quality] = epgId.takeIf { quality !in ids }
         }
+
+        fun has(epgId: String): Boolean = epgId in allIds
+
+        private fun plainId(epgId: String) = epgId.filter { it.isLetterOrDigit() || it == '+' }.lowercase()
 
         /** The id that is nearest to [quality], and rather on the same side of HD. */
         fun idFor(quality: Int): String? = ids[
@@ -153,6 +169,8 @@ object EpgMatcher {
         private val each: List<Index> = emptyList(),
         /** Each guide by itself, by the plainest spelling of its names. */
         internal val respelled: List<Index> = emptyList(),
+        /** The same guides as in [respelled], with the names that have a [core]. */
+        internal val cores: List<Index> = emptyList(),
     ) {
         /** See [EpgMatcher.matchName]. */
         fun matchName(providerName: String): String? = matchName(providerName, listOf(this))
@@ -180,6 +198,9 @@ object EpgMatcher {
 
         /** The guide's channels that have all of this [key], and nothing more. */
         internal fun named(key: String): Collection<Listing> = exact[key]?.let(::listOf) ?: alike[key].orEmpty()
+
+        /** Whether the guide has a channel of this [key] with this id. */
+        internal fun lists(key: String, epgId: String): Boolean = named(key).any { it.has(epgId) }
 
         /** The guide's channel with this key. If several have it, the one that agrees with [name], if only one does. */
         private fun channelOf(key: String, name: Name): Listing? {
@@ -266,7 +287,7 @@ object EpgMatcher {
         val written = matchAsWritten(providerName, guides, listed, quality)
         if (written?.filled == true) return written.epgId
         // A provider's own guide often lists the channel without programmes, where another has them.
-        val respelled = matchRespelled(providerName, guides, quality)
+        val respelled = matchRespelled(providerName, guides, listed, quality, written?.epgId)
         return (respelled?.takeIf { it.filled } ?: written ?: respelled)?.epgId
     }
 
@@ -274,13 +295,15 @@ object EpgMatcher {
 
     private fun Listing.matchFor(quality: Int): Match? = idFor(quality)?.let { Match(it, filled) }
 
-    private fun matchRespelled(providerName: String, guides: List<Index>, quality: Int?): Match? {
+    /** @param written the id without programmes that the name as it is written leads to. */
+    private fun matchRespelled(providerName: String, guides: List<Index>, listed: Set<String>, quality: Int?, written: String?): Match? {
         if (ChannelNameNormalizer.isSeparatorRow(providerName) || ChannelNameNormalizer.isAdultName(providerName)) return null
         val n = ChannelNameNormalizer.normalize(respelled(providerName))
         val ends = sortedEnds(n.baseName)
         if (!n.keyFromName || n.groupKey.length < MIN_KEY_LENGTH || allWordsIn(n.groupKey, 0, ends, GENERIC_WORDS)) return null
         val isArabic = n.region == "AR"
-        val name = Name(n.groupKey, ends, signsOf(n), n.region?.takeIf { !isArabic }?.let(::countryOf), SPORTS.containsMatchIn(providerName))
+        val country = n.region?.takeIf { !isArabic }?.let(::countryOf)
+        val name = Name(formerToNew(n.groupKey, country), ends, signsOf(n), country, SPORTS.containsMatchIn(providerName))
         val rank = quality ?: n.qualityRank
 
         fun fits(channel: Listing): Boolean {
@@ -291,27 +314,44 @@ object EpgMatcher {
             return name.country != null && name.country == other.country || name.key.startsWith("beinsport") && !isArabic
         }
 
-        /** The answer of several guides, if they can only mean the same channel. */
-        fun pick(channels: List<Listing>): Listing? {
-            channels.singleOrNull()?.let { return it }
-            val country = name.country ?: channels.firstOrNull()?.name?.country
-            return channels.firstOrNull { country != null && it.name.country == country }
-                ?.takeIf { name.country != null || channels.all { it.name.country == country } }
-                // There is only one of these in the world.
-                ?: channels.firstOrNull()?.takeIf { name.key == L_EQUIPE_KEY }
+        var unfilled: Match? = null
+
+        /** @param among what fits of one guide. Two channels there are a question, whichever has programmes. */
+        fun ask(index: Index, among: (Int) -> List<Listing>): Match? {
+            val found = index.respelled.indices.mapNotNull { i ->
+                if (written != null && index.respelled[i].lists(name.key, written)) return@mapNotNull null
+                among(i).singleOrNull()?.takeIf { it.idFor(rank) != null }
+            }
+            pick(name, found.filter { it.filled })?.let { return it.matchFor(rank) }
+            if (unfilled == null) unfilled = pick(name, found)?.matchFor(rank)
+            return null
         }
 
-        var unfilled: Match? = null
+        for (guide in guides) ask(guide) { i -> guide.respelled[i].named(name.key).filter(::fits) }?.let { return it }
+
+        if (country == null) return unfilled
+        val core = core(n.baseName)
+        val key = core?.key ?: name.key
+        // The provider has one that is called just that.
+        if (core != null && key != name.key && key in listed) return unfilled
         for (guide in guides) {
-            // Two channels of one guide that both fit are a question, whichever has programmes.
-            val found = guide.respelled.mapNotNull { one ->
-                val fitting = one.named(name.key).filter(::fits)
-                fitting.singleOrNull()?.takeIf { it.idFor(rank) != null }
-            }
-            pick(found.filter { it.filled })?.let { return it.matchFor(rank) }
-            if (unfilled == null) unfilled = pick(found)?.matchFor(rank)
+            ask(guide) { i ->
+                val whole = if (core == null) emptyList() else guide.respelled[i].named(key)
+                (whole + guide.cores[i].named(key)).filter {
+                    it.name.country == country && it.name.signs == name.signs && it.name.plural == name.plural &&
+                        (core == null || it.name.kind == null || core.kind == it.name.kind)
+                }.distinctBy { it.idFor(rank) }
+            }?.let { return it }
         }
         return unfilled
+    }
+
+    /** The answer of several guides, if they can only mean the same channel. */
+    private fun pick(name: Name, channels: List<Listing>): Listing? {
+        channels.singleOrNull()?.let { return it }
+        val country = name.country ?: channels.firstOrNull()?.name?.country ?: return null
+        return channels.firstOrNull { it.name.country == country }
+            ?.takeIf { name.country != null || channels.all { it.name.country == country } }
     }
 
     private fun matchAsWritten(providerName: String, guides: List<Index>, listed: Set<String>, quality: Int?): Match? {
@@ -363,6 +403,7 @@ object EpgMatcher {
         val whole = IndexBuilder(exactOnly = otherNames)
         val latinParts = IndexBuilder(exactOnly = otherNames)
         val respelled = ArrayList<Index>()
+        val cores = ArrayList<Index>()
         val each = ArrayList<Index>()
 
         for (guide in guides) {
@@ -371,10 +412,14 @@ object EpgMatcher {
                 (if (otherNames) listOf(name) else listOf(name, epgId)).mapNotNull { aliasOf(epgId, it, filled) }
             }
             val plainly = IndexBuilder(exactOnly = true)
+            val core = IndexBuilder(exactOnly = true)
             for ((epgId, name) in guide) {
-                aliasOf(epgId, respelled(name), populated != null && epgId in populated, SPORTS.containsMatchIn(name))?.let(plainly::add)
+                val alias = plainAliasOf(epgId, name, populated != null && epgId in populated) ?: continue
+                plainly.add(alias)
+                alias.core?.let { core.add(Alias(epgId, it, null, alias.quality, alias.filled)) }
             }
             respelled += plainly.build()
+            cores += core.build()
             for (alias in aliases) {
                 whole.add(alias)
                 alias.latinPart?.let { latinParts.add(alias, filedAs = it) }
@@ -384,11 +429,11 @@ object EpgMatcher {
                 each += IndexBuilder(exactOnly = otherNames).also { for (alias in aliases) it.add(alias) }.build()
             }
         }
-        return whole.build(latinParts.build(), each, respelled)
+        return whole.build(latinParts.build(), each, respelled, cores)
     }
 
     /** Null for what can't be matched. */
-    private fun aliasOf(epgId: String, candidate: String, filled: Boolean, plural: Boolean = false): Alias? {
+    private fun aliasOf(epgId: String, candidate: String, filled: Boolean): Alias? {
         // Full normalise, not bare groupKeyOf: free guides append 'HD' to display
         // names ('BBC One East HD'), which would otherwise never key-match a
         // provider's 'BBC ONE EAST'. normalize() strips the quality token.
@@ -402,11 +447,25 @@ object EpgMatcher {
         // provider name that strips down to `TV` (`US| TV HD`) would hit exactly.
         if (allWordsIn(key, 0, ends, GENERIC_WORDS)) return null
         val country = normalized.region?.let(::countryOf) ?: countryOfId(epgId)
-        val name = Name(key, ends, signsOf(normalized), country, plural)
+        val name = Name(key, ends, signsOf(normalized), country)
         return Alias(epgId, name, latinPartOf(normalized.baseName), normalized.qualityRank, filled)
     }
 
-    /** [name] without accents on Latin letters, with `Sport` for `Sports`, and with one name for L'Équipe. */
+    /** The same for [respelled]. */
+    private fun plainAliasOf(epgId: String, candidate: String, filled: Boolean): Alias? {
+        val n = ChannelNameNormalizer.normalize(respelled(candidate))
+        val ends = sortedEnds(n.baseName)
+        if (!n.keyFromName || n.groupKey.length < MIN_KEY_LENGTH) return null
+        if (isAdult(candidate, n.groupKey, ends) || allWordsIn(n.groupKey, 0, ends, GENERIC_WORDS)) return null
+        // `ARD-alpha` and `ABS-CBN News` lose the start of their name as if it were a country, so they tell none.
+        val country = if (n.region != null) countryOf(n.region) else countryOfId(epgId)
+        val plural = SPORTS.containsMatchIn(candidate)
+        val signs = signsOf(n)
+        val core = core(n.baseName)?.let { Name(it.key, it.ends, signs, country, plural, it.kind) }
+        return Alias(epgId, Name(formerToNew(n.groupKey, country), ends, signs, country, plural), null, n.qualityRank, filled, core)
+    }
+
+    /** [name] without accents on Latin letters, with `Sport` for `Sports`, and without `La chaîne`. */
     internal fun respelled(name: String): String {
         val plain = if (name.all { it.code < 128 }) name else buildString(name.length) {
             for (c in name) {
@@ -423,18 +482,60 @@ object EpgMatcher {
                 }
             }
         }
-        return L_EQUIPE.replace(SPORTS.replace(plain) { it.value.dropLast(1) }, "L'Equipe")
+        return LA_CHAINE.replace(CAMEL_PLUS.replace(SPORTS.replace(plain) { it.value.dropLast(1) }, "+"), "")
     }
 
-    /**
-     * The French sports channel was L'Équipe 21 and is La chaîne L'Équipe, and lists have it by any of these.
-     * `L'Equipe Live 1` is still told apart by what follows.
-     */
-    private val L_EQUIPE = Regex(
-        """(?<![\p{L}\p{Nd}])(?:(?:la\s+)?chaine\s+)?l[\s'’‘`´_-]{0,3}equipe(?:[\s-]?(?:21|tv))?(?![\p{L}\p{Nd}])""",
+    /** `La chaîne Météo`, `Automoto la chaîne`. Not `La Chaîne 32`, and not where nothing else is left. */
+    private val LA_CHAINE = Regex(
+        """(?<![\p{L}\p{Nd}])la\s+chaine\s+(?=\p{L}[\s'’-]?\p{L}{2})|(?<=\p{L}{3})\s+la\s+chaine(?![\p{L}\p{Nd}])(?!\s+\p{L})""",
         RegexOption.IGNORE_CASE,
     )
-    private const val L_EQUIPE_KEY = "lequipe"
+
+    /** `InfosportPlus` is how ids and some guides write `Infosport+`. */
+    private val CAMEL_PLUS = Regex("(?<=[a-z])Plus(?![a-z])")
+
+    /** French channels that lists still have by the name they had, as it is in a key. */
+    private val FORMER_NAMES = mapOf("lequipe21" to "lequipe", "itele" to "cnews", "numero23" to "rmcstory")
+
+    private fun formerToNew(key: String, country: String?): String =
+        if (country == null || country == "fr") FORMER_NAMES[key] ?: key else key
+
+    /**
+     * A name without the words for what it is: `Fight Network` of `The Fight Network`, `HTV` of `Canal HTV`,
+     * `Aragon` of `Aragon Television`. Null where there are none, or where too little would be left to tell
+     * the channel by, as of `The Weather Channel`.
+     */
+    internal fun core(baseName: String): Name? {
+        val words = baseName.trim().split(' ').filter { it.isNotEmpty() }
+        var from = 0
+        var to = words.size
+        var kind: Kind? = null
+        if (to > 1 && words[0].equals("the", ignoreCase = true)) from++
+        if (to - from > 1 && words[from].equals("canal", ignoreCase = true) && !words[from + 1].equals("plus", ignoreCase = true)) {
+            from++
+            kind = Kind.CHANNEL
+        }
+        if (to - from > 1) {
+            val last = when (words[to - 1].lowercase()) {
+                "channel" -> Kind.CHANNEL
+                "tv", "television" -> Kind.TV
+                else -> null
+            }
+            if (last != null) {
+                to--
+                if (kind == null) kind = last
+            }
+        }
+        if (from == 0 && to == words.size) return null
+        val rest = words.subList(from, to).joinToString(" ")
+        val key = ChannelNameNormalizer.groupKeyOf(rest)
+        val ends = sortedEnds(rest)
+        if (key.count { it.isLetter() } < MIN_CORE_LETTERS || key in VAGUE_CORES || allWordsIn(key, 0, ends, TAG_WORDS)) return null
+        return Name(key, ends, kind = kind)
+    }
+
+    private const val MIN_CORE_LETTERS = 3
+    private val VAGUE_CORES = "sport news info movie movies film films music cinema comedy drama kids local weather".split(' ').toSet()
 
     /** Also in `beINSPORTS1`. */
     private val SPORTS = Regex("sports(?![a-z])", RegexOption.IGNORE_CASE)
@@ -465,7 +566,7 @@ object EpgMatcher {
             wordEnds.getOrPut(key) { HashSet() }.addAll(filedAs.ends.asList())
         }
 
-        fun build(latinParts: Index? = null, each: List<Index> = emptyList(), respelled: List<Index> = emptyList()): Index {
+        fun build(latinParts: Index? = null, each: List<Index> = emptyList(), respelled: List<Index> = emptyList(), cores: List<Index> = emptyList()): Index {
             alike.keys.forEach(exact::remove)
             return Index(
                 exact,
@@ -475,6 +576,7 @@ object EpgMatcher {
                 latinParts,
                 each,
                 respelled,
+                cores,
             )
         }
     }
