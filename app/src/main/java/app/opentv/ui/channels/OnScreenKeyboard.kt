@@ -59,6 +59,8 @@ internal fun OnScreenKeyboard(
     onBackspace: () -> Unit,
     onClear: () -> Unit,
     value: String? = null,
+    /** For that text box. */
+    boxModifier: Modifier = Modifier.width(SYSTEM_BOX_WIDTH.dp),
 ) {
     val context = LocalContext.current
     val useSystemKeyboard by remember { AppSettings.get(context) }.systemKeyboard.collectAsState()
@@ -73,7 +75,7 @@ internal fun OnScreenKeyboard(
             },
             singleLine = true,
             placeholder = { Text(stringResource(R.string.kbd_system_hint)) },
-            modifier = Modifier.width(SYSTEM_BOX_WIDTH.dp).focusRequester(box),
+            modifier = boxModifier.focusRequester(box),
         )
         LaunchedEffect(Unit) { runCatching { box.requestFocus() } }
         return
@@ -116,7 +118,7 @@ internal fun OnScreenKeyboard(
 }
 
 /** As wide as the ten-key rows it replaces, so the results beside it don't jump. */
-private const val SYSTEM_BOX_WIDTH = 552
+internal const val SYSTEM_BOX_WIDTH = 552
 
 @Composable
 private fun KeyCap(

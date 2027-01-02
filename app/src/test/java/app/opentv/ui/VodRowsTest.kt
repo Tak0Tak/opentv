@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import app.opentv.core.ServiceLocator
+import app.opentv.core.AppSettings
 import app.opentv.data.model.Category
 import app.opentv.data.model.Movie
 import app.opentv.data.model.PlaybackPosition
@@ -29,6 +30,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -249,6 +251,27 @@ class VodRowsTest {
         screen.until("no provider is chosen any more") { vm.selectedVodSource.value == null }
         screen.until("the other one's shows are there") { "Show ps" in screen.texts() }
         assertThat(screen.texts()).doesNotContain("Attic")
+    }
+
+    @Test
+    fun `a category says how many titles it has, without those in a hidden language`() {
+        runBlocking {
+            graph.database.categories().upsertAll(listOf(Category("1", provider, "Films", StreamKind.MOVIE)))
+            graph.database.movies().upsertAll(listOf(film(provider, "fr").copy(name = "FR - Film")))
+        }
+        fun count(kind: StreamKind) = runBlocking { graph.catalogRepository.observeTitleCounts(kind).first() }[AppSettings.categoryKey(provider, "1")]
+        assertThat(count(StreamKind.MOVIE)).isEqualTo(3)
+        assertThat(count(StreamKind.SERIES)).isEqualTo(1)
+        screen.show { Movies() }
+        screen.until("the page is there") { "Recently added" in screen.texts() }
+        screen.press(screen.texts().first { it.startsWith("Category") })
+        screen.until("the count") { "3" in screen.texts() }
+        graph.settings.setLanguageHidden("fr", true)
+        try {
+            assertThat(count(StreamKind.MOVIE)).isEqualTo(2)
+        } finally {
+            graph.settings.setLanguageHidden("fr", false)
+        }
     }
 
     /** Whatever category they are in, and sorted as the viewer likes. */

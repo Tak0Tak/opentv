@@ -318,6 +318,34 @@ class CatalogRepository(
             }.onStart { if (known != null) emit(known) }
         }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
+    /**
+     * How many films or shows each category has, by [AppSettings.categoryKey], without those in a hidden language.
+     * Looked into again only once there are others, and not for a star or a year that was found.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+    fun observeTitleCounts(kind: StreamKind): Flow<Map<String, Int>> {
+        val changes = if (kind == StreamKind.MOVIE) movieDao.observeAny() else seriesDao.observeAny()
+        return settings.hiddenLanguages.flatMapLatest { hidden ->
+            var waits = false
+            val others = changes.debounce { if (waits) SETTLED_MILLIS else 0L.also { waits = true } }.map { namesMark(kind) }.distinctUntilChanged()
+            if (hidden.isEmpty()) {
+                others.map {
+                    (if (kind == StreamKind.MOVIE) movieDao.countsByCategory() else seriesDao.countsByCategory())
+                        .associate { AppSettings.categoryKey(it.sourceId, it.categoryId) to it.count }
+                }
+            } else {
+                combine(others, observeCategoryLanguages(kind)) { _, languages -> HiddenLanguages(hidden, languages, areChannels = false) }
+                    .mapLatest { languages ->
+                        val counts = HashMap<String, Int>()
+                        eachPage(kind, listed = false) { rows ->
+                            for (row in rows) if (!languages.hides(row)) counts.merge(AppSettings.categoryKey(row.sourceId, row.categoryId), 1) { a, b -> a + b }
+                        }
+                        counts
+                    }
+            }
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
+    }
+
     /** Another one than before if there can be other names among the [kind] since, or in other categories, or an app that reads them differently. */
     private suspend fun namesMark(kind: StreamKind): String {
         val version = settings.namesVersion(kind)
@@ -2015,7 +2043,7 @@ class CatalogRepository(
         private const val OWN_CHANNELS = "live"
 
         /** Most search results shown per kind. */
-        private const val SEARCH_LIMIT = 200
+        internal const val SEARCH_LIMIT = 200
 
         /** Rows the language census reads at a time: a page of names, not the whole table, is in memory. */
         private const val CENSUS_PAGE = 5000

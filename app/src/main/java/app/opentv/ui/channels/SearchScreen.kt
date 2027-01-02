@@ -18,6 +18,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,8 +27,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,7 +84,10 @@ import app.opentv.data.model.Channel
 import app.opentv.data.model.Movie
 import app.opentv.data.model.Series
 import app.opentv.data.model.shownName
+import app.opentv.data.parser.ChannelNameNormalizer
+import app.opentv.data.parser.VodTitleCleaner
 import app.opentv.data.parser.displayTitle
+import app.opentv.data.repo.CatalogRepository
 import app.opentv.ui.ChannelsViewModel
 import app.opentv.ui.ChoiceChip
 import app.opentv.ui.ComesBack
@@ -86,6 +95,7 @@ import app.opentv.ui.VodViewModel
 import app.opentv.ui.isCompactWidth
 import app.opentv.ui.rememberWayBack
 import app.opentv.ui.settings.languageLabel
+import app.opentv.ui.vod.PosterCard
 import app.opentv.ui.vod.TitleOrderChips
 import coil3.compose.AsyncImage
 
@@ -181,25 +191,90 @@ fun SearchScreen(
         }
     }
 
+    val isCompact = isCompactWidth()
+    // A television has it. A small tablet, or a phone on its side, may not.
+    val roomInHeader = LocalConfiguration.current.screenWidthDp >= ROOMY_HEADER_DP
+    // With the device's own keyboard there are no keys to draw, and what is found has the whole width.
+    val systemKeyboard by settings.systemKeyboard.collectAsState()
+    val isWide = systemKeyboard && roomInHeader && !isCompact
+
     val results: @Composable () -> Unit = {
         when {
             query.isBlank() -> Hint(stringResource(R.string.search_start_hint))
             query.trim().length < 2 -> Hint(stringResource(R.string.common_keep_typing))
             !anyResults -> Hint(stringResource(R.string.search_no_results, query))
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            else -> LazyVerticalGrid(
+                // Posters on a television or tablet, as many as fit beside each other. A phone has a list.
+                columns = if (isCompact) GridCells.Fixed(1) else GridCells.Adaptive(if (isWide) 110.dp else 96.dp),
+                contentPadding = PaddingValues(bottom = if (isCompact) 0.dp else 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
                 fun isOpen(one: SearchSection) = one in sections && (section == null || section == one)
+                // With everything on one page, a few of each: a remote would take long to get past a hundred films.
+                // The choices above say how many there are, and give them all.
+                fun <T> List<T>.some(most: Int) = if (isCompact || section != null || sections.size == 1) this else take(most)
+                val movies = if (language == null) movieResults else movieResults.filter { languages.ofMovies[it.id] == language }
+                val shows = if (language == null) seriesResults else seriesResults.filter { languages.ofShows[it.id] == language }
                 if (sections.size > 1) {
-                    item(key = "sections") {
+                    line(key = "sections") {
+                        fun count(one: SearchSection) = when (one) {
+                            SearchSection.CHANNELS -> channelResults.size
+                            SearchSection.GUIDE -> programmeResults.size
+                            SearchSection.MOVIES -> movies.size
+                            SearchSection.SHOWS -> shows.size
+                        }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item(key = "all") {
+                                val label = counted(R.string.vod_all, sections.sumOf { count(it) }, sections.any { count(it) >= CatalogRepository.SEARCH_LIMIT })
+                                ChoiceChip(section == null, { chosenSection = null }, label)
+                            }
                             items(sections, key = { it.name }) {
-                                ChoiceChip(section == it, { chosenSection = if (section == it) null else it }, stringResource(it.label))
+                                val label = counted(it.label, count(it), count(it) >= CatalogRepository.SEARCH_LIMIT)
+                                ChoiceChip(section == it, { chosenSection = if (section == it) null else it }, label)
                             }
                         }
                     }
                 }
+                // The same film can be there once for every language it was dubbed in. A choice from an earlier search
+                // can be the only language here, and leave out films that don't tell theirs: it has to be there to undo.
+                val hasTitles = isOpen(SearchSection.MOVIES) || isOpen(SearchSection.SHOWS)
+                val hasOrder = hasTitles && movieResults.size + seriesResults.size > 1
+                val hasLanguages = hasTitles && (languages.all.size > 1 || language != null)
+                val languageChips: @Composable (Modifier) -> Unit = { modifier ->
+                    LazyRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (isWide) item(key = "label") {
+                            Text(
+                                stringResource(R.string.subs_language),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        item(key = "all") { ChoiceChip(language == null, { chosenLanguage = null }, stringResource(R.string.vod_all)) }
+                        items(languages.all, key = { it }) { ChoiceChip(language == it, { chosenLanguage = it }, languageLabel(it)) }
+                    }
+                }
+                if (isWide && hasOrder && hasLanguages) {
+                    line(key = "order") {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TitleOrderChips(order, vodViewModel::setTitleOrder)
+                            Spacer(Modifier.width(24.dp))
+                            languageChips(Modifier.weight(1f))
+                        }
+                    }
+                } else {
+                    if (hasOrder) line(key = "order") { TitleOrderChips(order, vodViewModel::setTitleOrder) }
+                    if (hasLanguages) line(key = "languages") { languageChips(Modifier) }
+                }
                 if (isOpen(SearchSection.CHANNELS)) {
-                    item { SectionHeader(stringResource(R.string.common_channels)) }
-                    items(channelResults, key = { "c${it.key}" }) { row ->
+                    line { SectionHeader(stringResource(R.string.common_channels)) }
+                    itemsIndexed(
+                        channelResults.some(6),
+                        key = { _, row -> "c${row.key}" },
+                        // Two beside each other where there is room.
+                        span = { i, _ -> GridItemSpan(if (!isWide || maxLineSpan < 2) maxLineSpan else (maxLineSpan + 1 - i % 2) / 2) },
+                    ) { _, row ->
                         val toggleFavourite = {
                             val adding = !row.primary.favourite
                             viewModel.toggleFavourite(row)
@@ -225,46 +300,34 @@ fun SearchScreen(
                 }
                 // What's on: programmes in the guide whose title or description matches.
                 if (isOpen(SearchSection.GUIDE)) {
-                    item { SectionHeader(stringResource(R.string.guide_search_section)) }
-                    items(programmeResults, key = { "p${it.programme.epgChannelId}:${it.programme.startUtcMillis}" }) { hit ->
+                    line { SectionHeader(stringResource(R.string.guide_search_section)) }
+                    items(
+                        programmeResults.some(4),
+                        key = { "p${it.programme.epgChannelId}:${it.programme.startUtcMillis}" },
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) { hit ->
                         GuideSearchRow(hit) { channel ->
                             if (externalDefault) scope.launch { ExternalPlayer.play(context, channel, chooser = false) }
                             else onPlayChannel(channel)
                         }
                     }
                 }
-                // The same film can be there once for every language it was dubbed in. A choice from an earlier search
-                // can be the only language here, and leave out films that don't tell theirs: it has to be there to undo.
-                val hasTitles = isOpen(SearchSection.MOVIES) || isOpen(SearchSection.SHOWS)
-                if (hasTitles && movieResults.size + seriesResults.size > 1) {
-                    item(key = "order") { TitleOrderChips(order, vodViewModel::setTitleOrder, Modifier.padding(top = 8.dp)) }
-                }
-                if (hasTitles && (languages.all.size > 1 || language != null)) {
-                    item(key = "languages") {
-                        LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item(key = "all") { ChoiceChip(language == null, { chosenLanguage = null }, stringResource(R.string.vod_all)) }
-                            items(languages.all, key = { it }) { ChoiceChip(language == it, { chosenLanguage = it }, languageLabel(it)) }
-                        }
-                    }
-                }
-                val movies = if (language == null) movieResults else movieResults.filter { languages.ofMovies[it.id] == language }
-                val shows = if (language == null) seriesResults else seriesResults.filter { languages.ofShows[it.id] == language }
+                // Opens the film's page, as a category does, so Download, Favourite and the external player are
+                // all one step away.
                 if (isOpen(SearchSection.MOVIES) && movies.isNotEmpty()) {
-                    item { SectionHeader(stringResource(R.string.nav_movies)) }
-                    items(movies, key = { "m${it.id}" }) { movie ->
-                        // Opens the film's page, as a category does, so Download, Favourite and
-                        // the external player are all one step away.
-                        VodResultRow(movie.displayTitle, movie.posterUrl, movie.year, languages.ofMovies[movie.id]) {
-                            onOpenMovie(movie)
-                        }
+                    line { SectionHeader(stringResource(R.string.nav_movies)) }
+                    items(movies.some(14), key = { "m${it.id}" }) { movie ->
+                        val spoken = languages.ofMovies[movie.id]
+                        if (isCompact) VodResultRow(movie.displayTitle, movie.posterUrl, movie.year, spoken) { onOpenMovie(movie) }
+                        else FoundPoster(movie.name, movie.posterUrl, movie.year, movie.rating, spoken) { onOpenMovie(movie) }
                     }
                 }
                 if (isOpen(SearchSection.SHOWS) && shows.isNotEmpty()) {
-                    item { SectionHeader(stringResource(R.string.nav_shows)) }
-                    items(shows, key = { "s${it.id}" }) { show ->
-                        VodResultRow(show.displayTitle, show.posterUrl, show.year, languages.ofShows[show.id]) {
-                            onOpenSeries(show)
-                        }
+                    line { SectionHeader(stringResource(R.string.nav_shows)) }
+                    items(shows.some(14), key = { "s${it.id}" }) { show ->
+                        val spoken = languages.ofShows[show.id]
+                        if (isCompact) VodResultRow(show.displayTitle, show.posterUrl, show.year, spoken) { onOpenSeries(show) }
+                        else FoundPoster(show.name, show.posterUrl, show.year, show.rating, spoken) { onOpenSeries(show) }
                     }
                 }
             }
@@ -273,7 +336,7 @@ fun SearchScreen(
 
     // A phone held upright has a real keyboard and no room for a d-pad one beside the results:
     // an ordinary text field on top, results underneath.
-    if (isCompactWidth()) {
+    if (isCompact) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -309,8 +372,32 @@ fun SearchScreen(
         return@ComesBack
     }
 
-    // A television has it. A small tablet, or a phone on its side, may not.
-    val roomInHeader = LocalConfiguration.current.screenWidthDp >= ROOMY_HEADER_DP
+    val keyboard: @Composable (Modifier) -> Unit = { boxModifier ->
+        OnScreenKeyboard(
+            onKey = { if (query.length < 40) query += it },
+            onSpace = { if (query.length < 40) query += " " },
+            onBackspace = { query = query.dropLast(1) },
+            onClear = { query = "" },
+            value = query,
+            boxModifier = boxModifier,
+        )
+    }
+    if (isWide) {
+        Column(Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, top = 20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                keyboard(Modifier.weight(1f))
+                Spacer(Modifier.width(12.dp))
+                includeHiddenToggle()
+                Spacer(Modifier.width(8.dp))
+                micButton()
+                OutlinedButton(onClick = onBack) { Text(stringResource(R.string.common_done)) }
+            }
+            Spacer(Modifier.height(10.dp))
+            results()
+        }
+        return@ComesBack
+    }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -341,13 +428,7 @@ fun SearchScreen(
         Spacer(Modifier.height(20.dp))
 
         Row(Modifier.fillMaxSize()) {
-            OnScreenKeyboard(
-                onKey = { if (query.length < 40) query += it },
-                onSpace = { if (query.length < 40) query += " " },
-                onBackspace = { query = query.dropLast(1) },
-                onClear = { query = "" },
-            value = query,
-            )
+            keyboard(Modifier.width(SYSTEM_BOX_WIDTH.dp))
 
             Spacer(Modifier.width(28.dp))
 
@@ -385,6 +466,27 @@ private fun IncludeHiddenToggle(checked: Boolean, onToggle: () -> Unit) {
         Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(6.dp))
         Text(stringResource(R.string.search_include_hidden), style = MaterialTheme.typography.bodyLarge)
     }
+}
+
+/** A line of the results on its own, however many posters fit beside each other. */
+private fun LazyGridScope.line(key: Any? = null, content: @Composable () -> Unit) =
+    item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
+
+/** `Movies · 11`, or `200+` where the search stopped looking. */
+@Composable
+private fun counted(label: Int, count: Int, more: Boolean): String = stringResource(label) + " · $count" + if (more) "+" else ""
+
+/** A film or show that was found. The language stands on the poster, and not in front of the title as well. */
+@Composable
+private fun FoundPoster(name: String, posterUrl: String?, year: Int?, rating: Double?, language: String?, onClick: () -> Unit) {
+    PosterCard(
+        title = remember(name, language) { VodTitleCleaner.clean(if (language == null) name else ChannelNameNormalizer.plainBars(name)) },
+        posterUrl = posterUrl,
+        onClick = onClick,
+        subtitle = year?.toString(),
+        rating = rating,
+        qualityBadge = language?.let { if (it.length <= 3) it.uppercase() else languageLabel(it) },
+    )
 }
 
 /** What Search finds, in the order it is shown in. */

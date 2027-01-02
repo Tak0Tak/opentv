@@ -113,6 +113,8 @@ internal fun VodCategoryPickerLayout(
     /** Null where there is no such thing: an add-on doesn't tell. */
     newestLabel: String?,
     categories: List<Category>,
+    /** How many titles one has, or the newest for null. Null where it isn't known. */
+    countOf: (Category?) -> String?,
     selectedCategory: String?,
     choices: VodChoices,
     onSelectAll: () -> Unit,
@@ -163,6 +165,7 @@ internal fun VodCategoryPickerLayout(
                 allLabel = allLabel,
                 newestLabel = newestLabel,
                 categories = categories,
+                countOf = countOf,
                 selectedCategory = selectedCategory,
                 sources = sources,
                 selectedSource = selectedSource,
@@ -256,6 +259,8 @@ private fun VodCategoryPicker(
     allLabel: String,
     newestLabel: String?,
     categories: List<Category>,
+    /** How many titles one has, or the newest for null. Null where it isn't known. */
+    countOf: (Category?) -> String?,
     selectedCategory: String?,
     sources: List<Source>,
     selectedSource: Long?,
@@ -326,11 +331,11 @@ private fun VodCategoryPicker(
                         PickerEntry(allLabel, selected = selectedCategory == null, onClick = onSelectAll)
                     }
                     if (newestLabel != null) item(key = "newest") {
-                        PickerEntry(newestLabel, selected = selectedCategory == NEWEST_TITLES, onClick = onSelectNewest)
+                        PickerEntry(newestLabel, selected = selectedCategory == NEWEST_TITLES, count = countOf(null), onClick = onSelectNewest)
                     }
                 }
                 items(shown, key = { it.first.browseKey() }) { (category, label) ->
-                    PickerEntry(label, selected = category.browseKey() == selectedCategory) {
+                    PickerEntry(label, selected = category.browseKey() == selectedCategory, count = countOf(category)) {
                         onSelectCategory(category)
                     }
                 }
@@ -340,7 +345,7 @@ private fun VodCategoryPicker(
 }
 
 @Composable
-private fun PickerEntry(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun PickerEntry(label: String, selected: Boolean, count: String? = null, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val bg = when {
         focused -> MaterialTheme.colorScheme.primary
@@ -371,6 +376,10 @@ private fun PickerEntry(label: String, selected: Boolean, onClick: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (count != null) {
+            Spacer(Modifier.width(8.dp))
+            Text(count, style = MaterialTheme.typography.bodyMedium, color = fg, maxLines = 1)
+        }
         if (selected) {
             Spacer(Modifier.width(8.dp))
             Icon(Icons.Filled.Check, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))

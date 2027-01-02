@@ -1227,6 +1227,10 @@ interface MovieDao {
     @Query("SELECT COUNT(*) FROM movies")
     suspend fun count(): Int
 
+    /** See [ChannelDao.channelCountsByCategory]. */
+    @Query("SELECT sourceId, categoryId, COUNT(*) AS count FROM movies WHERE categoryId IS NOT NULL AND $MOVIES_ON GROUP BY sourceId, categoryId")
+    suspend fun countsByCategory(): List<CategoryChannelCount>
+
     /**
      * Every movie of the providers that are switched on, or of one of them, newest first, without
      * the categories that are hidden — the working set for the Kotlin-side feeds (by-genre grouping, genre-affinity recommendations,
@@ -1471,6 +1475,10 @@ interface SeriesDao {
     /** How many series are on disk. */
     @Query("SELECT COUNT(*) FROM series")
     suspend fun count(): Int
+
+    /** See [ChannelDao.channelCountsByCategory]. */
+    @Query("SELECT sourceId, categoryId, COUNT(*) AS count FROM series WHERE categoryId IS NOT NULL AND $SERIES_ON GROUP BY sourceId, categoryId")
+    suspend fun countsByCategory(): List<CategoryChannelCount>
 
     /** Every series of the providers that are switched on, or of one of them, newest first —
      *  working set for the Kotlin-side by-genre / more-like-this feeds. */

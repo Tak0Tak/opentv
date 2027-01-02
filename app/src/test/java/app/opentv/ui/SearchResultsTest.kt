@@ -104,17 +104,35 @@ class SearchResultsTest {
 
     private fun lookForPort() {
         for (letter in "PORT") screen.press("$letter")
-        screen.until("what is found") { "2001 · English" in screen.texts() }
+        screen.until("what is found") { "2001" in screen.texts() }
     }
 
     @Test
     fun `every film says its language`() {
         open()
         lookForPort()
-        assertThat(screen.texts()).containsAtLeast("2001 · English", "2002 · French", "2003 · French")
-        // This one goes by its category. It is further down than the screen reaches.
+        assertThat(screen.texts()).containsAtLeast("EN", "FR")
+        // This one goes by its category.
         screen.press("Polish")
-        assertThat(screen.texts()).contains("2004 · Polish")
+        assertThat(screen.texts()).containsAtLeast("2004", "PL")
+    }
+
+    /** There are no keys to draw then, and half the screen would stay empty. */
+    @Test
+    fun `with the TV's own keyboard what is found has the whole width`() {
+        graph.settings.setSystemKeyboard(true)
+        try {
+            screen.show { SearchScreen(onPlayChannel = {}, onOpenMovie = {}, onOpenSeries = {}, onBack = {}, initialQuery = "port") }
+            screen.until("what is found") { "2001" in screen.texts() }
+            assertThat(screen.texts()).doesNotContain("Q")
+            // All on one line, and the choices in two.
+            assertThat(screen.bounds("2001").top).isEqualTo(screen.bounds("2004").top)
+            assertThat(screen.bounds("2001").left).isLessThan(200f)
+            assertThat(screen.bounds("Sort by").center.y).isWithin(8f).of(screen.bounds("Polish").center.y)
+            assertThat(screen.texts()).containsAtLeast("All · 5", "Movies · 4", "Shows · 1")
+        } finally {
+            graph.settings.setSystemKeyboard(false)
+        }
     }
 
     @Test
@@ -122,32 +140,35 @@ class SearchResultsTest {
         open()
         lookForPort()
         screen.press("French")
-        assertThat(screen.texts()).containsAtLeast("2002 · French", "2003 · French", "2011 · French")
-        assertThat(screen.texts()).containsNoneOf("2001 · English", "2004 · Polish")
+        assertThat(screen.texts()).containsAtLeast("2002", "2003")
+        assertThat(screen.texts()).containsNoneOf("2001", "2004")
         screen.press("Polish")
-        assertThat(screen.texts()).contains("2004 · Polish")
-        assertThat(screen.texts()).containsNoneOf("2002 · French", "2011 · French")
+        assertThat(screen.texts()).contains("2004")
+        assertThat(screen.texts()).containsNoneOf("2002", "2011")
         screen.press("All")
-        assertThat(screen.texts()).containsAtLeast("2001 · English", "2002 · French")
+        assertThat(screen.texts()).containsAtLeast("2001", "2002")
     }
 
     @Test
     fun `only films or only shows can be looked at, and all of it again`() {
         open()
         lookForPort()
-        screen.press("Shows")
-        assertThat(screen.texts()).contains("2011 · French")
-        assertThat(screen.texts()).containsNoneOf("2001 · English", "2002 · French")
-        screen.press("Shows")
-        assertThat(screen.texts()).contains("2001 · English")
+        screen.press("Shows · 1")
+        assertThat(screen.texts()).contains("2011")
+        assertThat(screen.texts()).containsNoneOf("2001", "2002")
+        screen.press("Shows · 1")
+        assertThat(screen.texts()).contains("2001")
+        screen.press("Movies · 4")
+        screen.press("All · 5")
+        assertThat(screen.texts()).contains("2001")
     }
 
     @Test
     fun `films can be sorted, and it is remembered`() {
         open()
         lookForPort()
-        screen.press("Movies")
-        fun years() = screen.texts().filter { " · " in it }.map { it.take(4) }
+        screen.press("Movies · 4")
+        fun years() = screen.texts().filter { it.matches(Regex("""\d{4}""")) }
         try {
             screen.press("Year")
             screen.until("the latest first") { years().take(3) == listOf("2004", "2003", "2002") }
@@ -163,10 +184,10 @@ class SearchResultsTest {
         lookForPort()
         screen.press("French")
         for (key in listOf("Space", "O", "F")) screen.press(key)
-        screen.until("the next search") { "2003 · French" !in screen.texts() && "2002 · French" in screen.texts() }
-        assertThat(screen.texts()).doesNotContain("2001 · English")
+        screen.until("the next search") { "2003" !in screen.texts() && "2002" in screen.texts() }
+        assertThat(screen.texts()).doesNotContain("2001")
         for (key in listOf("Space", "C", "O")) screen.press(key)
-        screen.until("one more") { "2004 · Polish" in screen.texts() }
+        screen.until("one more") { "2004" in screen.texts() }
     }
 
     /** Else films would be missing without a word, and with nothing to press for them. */
@@ -188,10 +209,10 @@ class SearchResultsTest {
         screen.press("French")
         screen.press("Clear")
         for (letter in "QUAI") screen.press("$letter")
-        screen.until("the other films") { "1990 · French" in screen.texts() }
+        screen.until("the other films") { "1990" in screen.texts() }
         assertThat(screen.texts()).doesNotContain("1991")
         screen.press("All")
-        assertThat(screen.texts()).containsAtLeast("1990 · French", "1991")
+        assertThat(screen.texts()).containsAtLeast("1990", "1991")
         // With nothing chosen there is nothing to choose from here.
         assertThat(screen.hasButton("All")).isFalse()
     }
@@ -205,8 +226,8 @@ class SearchResultsTest {
         screen.press("Port Royal")
         comeBack()
         assertThat(opened).containsExactly("FR - Port Royal")
-        assertThat(screen.texts()).containsAtLeast("PORT", "2002 · French", "2003 · French")
-        assertThat(screen.texts()).doesNotContain("2001 · English")
+        assertThat(screen.texts()).containsAtLeast("PORT", "2002", "2003")
+        assertThat(screen.texts()).doesNotContain("2001")
         assertThat(screen.highlighted()).contains("Port Royal")
     }
 

@@ -1234,7 +1234,7 @@ class EpgViewModel(app: Application) : AndroidViewModel(app) {
 internal const val NEWEST_TITLES = "\u0000newest"
 
 /** How many of them. Everything there is would be tens of thousands of films with their descriptions. */
-private const val MOST_NEWEST = 500
+internal const val MOST_NEWEST = 500
 
 class VodViewModel(app: Application) : AndroidViewModel(app) {
     private val graph = ServiceLocator.get(app)
@@ -1518,6 +1518,13 @@ class VodViewModel(app: Application) : AndroidViewModel(app) {
             val visible = scoped.filterNot { isVodCategoryHidden(it, hidden) }
             sortVodCategories(visible, order)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** How many titles each category has. Empty until that is known. */
+    val movieCounts: StateFlow<Map<String, Int>> = graph.catalogRepository.observeTitleCounts(StreamKind.MOVIE)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    val seriesCounts: StateFlow<Map<String, Int>> = graph.catalogRepository.observeTitleCounts(StreamKind.SERIES)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** An add-on's lists stand where a provider has its categories. A single one is all there is anyway. */
     private fun listsOf(addon: Addon, kind: StreamKind, addonKind: AddonKind): List<Category> =

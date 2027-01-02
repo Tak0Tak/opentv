@@ -83,10 +83,12 @@ import app.opentv.data.repo.moviesInOrder
 import app.opentv.data.repo.seriesInOrder
 import app.opentv.ui.VodViewModel
 import app.opentv.ui.ComesBack
+import app.opentv.ui.MOST_NEWEST
 import app.opentv.ui.NEWEST_TITLES
 import app.opentv.ui.rememberListStateAtStart
 import app.opentv.ui.rememberWayBack
 import coil3.compose.AsyncImage
+import java.text.NumberFormat
 
 /**
  * Movies: a row-based home — Continue Watching, Recommended, Recently added and a row per genre.
@@ -106,6 +108,7 @@ fun MoviesScreen(
     viewModel: VodViewModel = viewModel(),
 ) {
     val categories by viewModel.movieCategories.collectAsState()
+    val counts by viewModel.movieCounts.collectAsState()
     val resume by viewModel.continueWatchingMovies.collectAsState()
     val recommended by viewModel.recommendedMovies.collectAsState()
     val recentlyAdded by viewModel.recentlyAddedMovies.collectAsState()
@@ -182,6 +185,7 @@ fun MoviesScreen(
         kind = AddonKind.MOVIES,
         choices = choices,
         categories = categories,
+        counts = counts,
         selectedCategory = browseCategory,
         isTelevision = isTelevision,
         onSelectAll = {
@@ -216,6 +220,7 @@ private fun VodPage(
     kind: AddonKind,
     choices: VodChoices,
     categories: List<Category>,
+    counts: Map<String, Int>,
     selectedCategory: String?,
     isTelevision: Boolean,
     onSelectAll: () -> Unit,
@@ -249,12 +254,22 @@ private fun VodPage(
     val all = stringResource(R.string.vod_all)
     val newest = stringResource(R.string.vod_newest).takeIf { addon == null }
 
+    // Null stands for the newest. There are always as many, once there are enough titles.
+    val countOf: (Category?) -> String? = { category ->
+        val count = when {
+            addon != null || counts.isEmpty() -> null
+            category != null -> counts[AppSettings.categoryKey(category.sourceId, category.id)] ?: 0
+            else -> MOST_NEWEST.takeIf { categories.sumOf { counts[AppSettings.categoryKey(it.sourceId, it.id)] ?: 0 } >= it }
+        }
+        count?.let { NumberFormat.getIntegerInstance().format(it) }
+    }
+
     if (prefersVodCategoryPicker(isTelevision)) {
-        VodCategoryPickerLayout(all, newest, categories, selectedCategory, choices, onSelectAll, onSelectNewest, onSelectCategory, onChoose, shown)
+        VodCategoryPickerLayout(all, newest, categories, countOf, selectedCategory, choices, onSelectAll, onSelectNewest, onSelectCategory, onChoose, shown)
         return@ComesBack
     }
     Row(Modifier.fillMaxSize()) {
-        VodCategoryRail(title, all, newest, categories, selectedCategory, choices, onSelectAll, onSelectNewest, onSelectCategory, onChoose)
+        VodCategoryRail(title, all, newest, categories, countOf, selectedCategory, choices, onSelectAll, onSelectNewest, onSelectCategory, onChoose)
         Column(Modifier.weight(1f).fillMaxHeight()) {
             // An add-on has a search of its own.
             if (addon == null) SearchAffordance(onOpenSearch)
@@ -279,6 +294,7 @@ fun SeriesScreen(
     viewModel: VodViewModel = viewModel(),
 ) {
     val categories by viewModel.seriesCategories.collectAsState()
+    val counts by viewModel.seriesCounts.collectAsState()
     val resume by viewModel.continueWatchingEpisodes.collectAsState()
     val recentlyAdded by viewModel.recentlyAddedSeries.collectAsState()
     val genreRows by viewModel.seriesGenreRows.collectAsState()
@@ -346,6 +362,7 @@ fun SeriesScreen(
         kind = AddonKind.SHOWS,
         choices = choices,
         categories = categories,
+        counts = counts,
         selectedCategory = browseCategory,
         isTelevision = isTelevision,
         onSelectAll = {
@@ -890,6 +907,7 @@ private fun VodCategoryRail(
     allLabel: String,
     newestLabel: String?,
     categories: List<Category>,
+    countOf: (Category?) -> String?,
     selectedCategory: String?,
     choices: VodChoices,
     onSelectAll: () -> Unit,
@@ -931,11 +949,11 @@ private fun VodCategoryRail(
                 VodRailEntry(label = allLabel, selected = selectedCategory == null, onClick = onSelectAll)
             }
             if (newestLabel != null) item(key = "newest") {
-                VodRailEntry(label = newestLabel, selected = selectedCategory == NEWEST_TITLES, onClick = onSelectNewest)
+                VodRailEntry(label = newestLabel, selected = selectedCategory == NEWEST_TITLES, count = countOf(null), onClick = onSelectNewest)
             }
             items(categories, key = { it.browseKey() }) { category ->
                 val label = categoryLabel(category, choices.providers, choices.provider)
-                VodRailEntry(label = label, selected = selectedCategory == category.browseKey()) {
+                VodRailEntry(label = label, selected = selectedCategory == category.browseKey(), count = countOf(category)) {
                     onSelectCategory(category)
                 }
             }
@@ -944,22 +962,31 @@ private fun VodCategoryRail(
 }
 
 @Composable
-private fun VodRailEntry(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        text = label,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-        else MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
+private fun VodRailEntry(label: String, selected: Boolean, count: String? = null, onClick: () -> Unit) {
+    val colour = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = colour,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (count != null) {
+            Spacer(Modifier.width(8.dp))
+            Text(count, style = MaterialTheme.typography.bodySmall, color = colour, maxLines = 1)
+        }
+    }
 }
 
 // ---- Search / loading / empty ------------------------------------------------------------------
