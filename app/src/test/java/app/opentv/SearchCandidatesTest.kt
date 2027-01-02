@@ -128,7 +128,9 @@ class SearchCandidatesTest {
 
     @Test
     fun `the newest films are found among more than can be shown`() = runBlocking<Unit> {
-        db.movies().upsertAll((1L..2_100L).map { movie(it, "Zoo %04d".format(it)).copy(plot = null, addedMillis = it, rating = (2_100 - it) / 1_000.0) })
+        // In letters: a number such as 1080 is a quality, and not a part of the name.
+        fun name(n: Long) = "Zoo q" + listOf(n / 676, n / 26, n).map { 'a' + (it % 26).toInt() }.joinToString("")
+        db.movies().upsertAll((1L..2_100L).map { movie(it, name(it)).copy(plot = null, addedMillis = it, rating = (2_100 - it) / 1_000.0) })
         fun found(order: TitleOrder) = runBlocking { catalog.repository.searchMovies("zoo", order = order).first().map { it.id } }
         assertThat(found(TitleOrder.ADDED)).containsExactlyElementsIn((2_100L downTo 1_901L).toList()).inOrder()
         assertThat(found(TitleOrder.RATING)).containsExactlyElementsIn((1L..200L).toList()).inOrder()

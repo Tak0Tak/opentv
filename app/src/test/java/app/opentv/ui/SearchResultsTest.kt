@@ -111,8 +111,10 @@ class SearchResultsTest {
     fun `every film says its language`() {
         open()
         lookForPort()
-        // The last one goes by its category.
-        assertThat(screen.texts()).containsAtLeast("2001 · English", "2002 · French", "2003 · French", "2004 · Polish")
+        assertThat(screen.texts()).containsAtLeast("2001 · English", "2002 · French", "2003 · French")
+        // This one goes by its category. It is further down than the screen reaches.
+        screen.press("Polish")
+        assertThat(screen.texts()).contains("2004 · Polish")
     }
 
     @Test
@@ -148,7 +150,7 @@ class SearchResultsTest {
         fun years() = screen.texts().filter { " · " in it }.map { it.take(4) }
         try {
             screen.press("Year")
-            screen.until("the latest first") { years() == listOf("2004", "2003", "2002", "2001") }
+            screen.until("the latest first") { years().take(3) == listOf("2004", "2003", "2002") }
             assertThat(graph.settings.titleOrder.value).isEqualTo(TitleOrder.YEAR)
         } finally {
             graph.settings.setTitleOrder(TitleOrder.ADDED)
