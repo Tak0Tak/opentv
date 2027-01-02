@@ -15,7 +15,7 @@ android {
         minSdk = 23
         targetSdk = 36
         versionCode = 59
-        versionName = "0.20.0.1"
+        versionName = "0.20.0.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // What this app is known by at Trakt and at OpenSubtitles: -PTRAKT_CLIENT_ID=… or an

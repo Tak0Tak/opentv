@@ -20,6 +20,7 @@ import app.opentv.data.model.Series
 import app.opentv.data.model.Source
 import app.opentv.data.model.SourceKind
 import app.opentv.data.model.StreamKind
+import app.opentv.data.repo.TitleOrder
 import app.opentv.testing.TestCatalog
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.async
@@ -123,6 +124,15 @@ class SearchCandidatesTest {
         assertThat(found).hasSize(200)
         assertThat(found.map { it.name }).isInOrder()
         assertThat(found.first().id).isEqualTo(250L)
+    }
+
+    @Test
+    fun `the newest films are found among more than can be shown`() = runBlocking<Unit> {
+        db.movies().upsertAll((1L..2_100L).map { movie(it, "Zoo %04d".format(it)).copy(plot = null, addedMillis = it, rating = (2_100 - it) / 1_000.0) })
+        fun found(order: TitleOrder) = runBlocking { catalog.repository.searchMovies("zoo", order = order).first().map { it.id } }
+        assertThat(found(TitleOrder.ADDED)).containsExactlyElementsIn((2_100L downTo 1_901L).toList()).inOrder()
+        assertThat(found(TitleOrder.RATING)).containsExactlyElementsIn((1L..200L).toList()).inOrder()
+        assertThat(found(TitleOrder.NAME)).containsExactlyElementsIn((1L..200L).toList()).inOrder()
     }
 
     @Test

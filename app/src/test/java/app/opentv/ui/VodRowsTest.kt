@@ -20,6 +20,7 @@ import app.opentv.data.model.Series
 import app.opentv.data.model.Source
 import app.opentv.data.model.SourceKind
 import app.opentv.data.model.StreamKind
+import app.opentv.data.repo.TitleOrder
 import app.opentv.testing.ComposeScreen
 import app.opentv.ui.vod.MoviesScreen
 import app.opentv.ui.vod.SeriesScreen
@@ -248,6 +249,36 @@ class VodRowsTest {
         screen.until("no provider is chosen any more") { vm.selectedVodSource.value == null }
         screen.until("the other one's shows are there") { "Show ps" in screen.texts() }
         assertThat(screen.texts()).doesNotContain("Attic")
+    }
+
+    /** Whatever category they are in, and sorted as the viewer likes. */
+    @Test
+    fun `the newest films and shows have a page of their own`() {
+        runBlocking {
+            graph.database.movies().upsertAll(
+                listOf(film(server, "new").copy(addedMillis = 9_000, year = 1950), film(provider, "late").copy(addedMillis = 5_000, year = 2020, categoryId = "2")),
+            )
+        }
+        var showsPage by mutableStateOf(false)
+        screen.show { if (showsPage) Shows() else Movies() }
+        screen.until("the page is there") { "Recently added" in screen.texts() }
+        fun chooseNewest() {
+            screen.press(screen.texts().first { it.startsWith("Category") })
+            screen.press("New")
+        }
+        fun titles() = screen.texts().filter { it.startsWith("Film ") }
+        chooseNewest()
+        screen.until("the newest first") { titles().take(2) == listOf("Film new", "Film late") }
+        try {
+            screen.press("Year")
+            screen.until("the latest first") { titles().take(2) == listOf("Film late", "Film new") }
+            showsPage = true
+            screen.settle()
+            chooseNewest()
+            screen.until("the shows") { screen.texts().containsAll(listOf("Show ps", "Show ss", "Sort by")) }
+        } finally {
+            graph.settings.setTitleOrder(TitleOrder.ADDED)
+        }
     }
 
     @Composable

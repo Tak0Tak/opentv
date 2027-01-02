@@ -187,7 +187,7 @@ fun SearchScreen(
             query.trim().length < 2 -> Hint(stringResource(R.string.common_keep_typing))
             !anyResults -> Hint(stringResource(R.string.search_no_results, query))
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                fun shows(one: SearchSection) = one in sections && (section == null || section == one)
+                fun isOpen(one: SearchSection) = one in sections && (section == null || section == one)
                 if (sections.size > 1) {
                     item(key = "sections") {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -197,7 +197,7 @@ fun SearchScreen(
                         }
                     }
                 }
-                if (shows(SearchSection.CHANNELS)) {
+                if (isOpen(SearchSection.CHANNELS)) {
                     item { SectionHeader(stringResource(R.string.common_channels)) }
                     items(channelResults, key = { "c${it.key}" }) { row ->
                         val toggleFavourite = {
@@ -224,7 +224,7 @@ fun SearchScreen(
                     }
                 }
                 // What's on: programmes in the guide whose title or description matches.
-                if (shows(SearchSection.GUIDE)) {
+                if (isOpen(SearchSection.GUIDE)) {
                     item { SectionHeader(stringResource(R.string.guide_search_section)) }
                     items(programmeResults, key = { "p${it.programme.epgChannelId}:${it.programme.startUtcMillis}" }) { hit ->
                         GuideSearchRow(hit) { channel ->
@@ -235,7 +235,7 @@ fun SearchScreen(
                 }
                 // The same film can be there once for every language it was dubbed in. A choice from an earlier search
                 // can be the only language here, and leave out films that don't tell theirs: it has to be there to undo.
-                val hasTitles = shows(SearchSection.MOVIES) || shows(SearchSection.SHOWS)
+                val hasTitles = isOpen(SearchSection.MOVIES) || isOpen(SearchSection.SHOWS)
                 if (hasTitles && movieResults.size + seriesResults.size > 1) {
                     item(key = "order") { TitleOrderChips(order, vodViewModel::setTitleOrder, Modifier.padding(top = 8.dp)) }
                 }
@@ -249,7 +249,7 @@ fun SearchScreen(
                 }
                 val movies = if (language == null) movieResults else movieResults.filter { languages.ofMovies[it.id] == language }
                 val shows = if (language == null) seriesResults else seriesResults.filter { languages.ofShows[it.id] == language }
-                if (shows(SearchSection.MOVIES) && movies.isNotEmpty()) {
+                if (isOpen(SearchSection.MOVIES) && movies.isNotEmpty()) {
                     item { SectionHeader(stringResource(R.string.nav_movies)) }
                     items(movies, key = { "m${it.id}" }) { movie ->
                         // Opens the film's page, as a category does, so Download, Favourite and
@@ -259,7 +259,7 @@ fun SearchScreen(
                         }
                     }
                 }
-                if (shows(SearchSection.SHOWS) && shows.isNotEmpty()) {
+                if (isOpen(SearchSection.SHOWS) && shows.isNotEmpty()) {
                     item { SectionHeader(stringResource(R.string.nav_shows)) }
                     items(shows, key = { "s${it.id}" }) { show ->
                         VodResultRow(show.displayTitle, show.posterUrl, show.year, languages.ofShows[show.id]) {

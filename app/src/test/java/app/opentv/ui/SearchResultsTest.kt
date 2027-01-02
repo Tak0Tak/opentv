@@ -20,6 +20,7 @@ import app.opentv.data.model.Series
 import app.opentv.data.model.Source
 import app.opentv.data.model.SourceKind
 import app.opentv.data.model.StreamKind
+import app.opentv.data.repo.TitleOrder
 import app.opentv.testing.ComposeScreen
 import app.opentv.trakt.forgetOtherTests
 import app.opentv.ui.channels.SearchScreen
@@ -126,6 +127,32 @@ class SearchResultsTest {
         assertThat(screen.texts()).containsNoneOf("2002 · French", "2011 · French")
         screen.press("All")
         assertThat(screen.texts()).containsAtLeast("2001 · English", "2002 · French")
+    }
+
+    @Test
+    fun `only films or only shows can be looked at, and all of it again`() {
+        open()
+        lookForPort()
+        screen.press("Shows")
+        assertThat(screen.texts()).contains("2011 · French")
+        assertThat(screen.texts()).containsNoneOf("2001 · English", "2002 · French")
+        screen.press("Shows")
+        assertThat(screen.texts()).contains("2001 · English")
+    }
+
+    @Test
+    fun `films can be sorted, and it is remembered`() {
+        open()
+        lookForPort()
+        screen.press("Movies")
+        fun years() = screen.texts().filter { " · " in it }.map { it.take(4) }
+        try {
+            screen.press("Year")
+            screen.until("the latest first") { years() == listOf("2004", "2003", "2002", "2001") }
+            assertThat(graph.settings.titleOrder.value).isEqualTo(TitleOrder.YEAR)
+        } finally {
+            graph.settings.setTitleOrder(TitleOrder.ADDED)
+        }
     }
 
     @Test
