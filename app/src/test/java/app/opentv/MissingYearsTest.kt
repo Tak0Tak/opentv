@@ -59,13 +59,17 @@ class MissingYearsTest {
     fun setUp() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         db = Room.inMemoryDatabaseBuilder(app, OpenTvDatabase::class.java).allowMainThreadQueries().build()
-        settings = AppSettings(app)
+        settings = AppSettings.get(app)
         settings.setTmdbApiKey("key")
         years = MissingYears(TmdbClient(http, settings), db.movies(), db.series())
     }
 
     @After
-    fun tearDown() = db.close()
+    fun tearDown() {
+        // The settings object outlives the test.
+        settings.setTmdbApiKey("")
+        db.close()
+    }
 
     private suspend fun store(vararg films: Movie): List<Movie> {
         db.movies().upsertAll(films.toList())
